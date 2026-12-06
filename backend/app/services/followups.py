@@ -26,8 +26,28 @@ from app.services import gmail, llm
 from app.services.contacts import is_usable_reply_address, is_valid_email, lookup_company_email
 from app.services.documents import cover_letter_pdf, load_resume, safe_filename
 from app.services.guard import strip_links, wrap_untrusted
+from app.services.sources import DEFAULT_FOLLOWUP_OFF, SOURCES
 
 ELIGIBLE_STATUSES = {"applied"}
+
+
+def followup_off_sources(user: User) -> set[str]:
+    if user.followup_off_sources is None:
+        return set(DEFAULT_FOLLOWUP_OFF)
+    return {s for s in user.followup_off_sources.split(",") if s in SOURCES}
+
+
+def followups_enabled_for(app: Application, user: User) -> bool:
+    return (app.source or "other") not in followup_off_sources(user)
+
+
+def mark_followed_up(app: Application, when: datetime) -> None:
+    """Record that a follow-up actually went out and move the card along."""
+    app.followup_status = "sent"
+    app.followed_up_at = app.followed_up_at or when
+    app.followup_count = max(app.followup_count or 0, 1)
+    if app.status == "applied":
+        app.status = "followed_up"
 
 
 def _aware(dt: datetime) -> datetime:
@@ -61,7 +81,11 @@ def due_applications(db: Session, user: User, *, now: datetime | None = None) ->
         .order_by(Application.last_activity)
     ).all()
     days = followup_days(user)
-    return [a for a in apps if is_due(a, days=days, max_count=settings.followup_max_per_application, now=now)]
+    return [
+        a for a in apps
+        if followups_enabled_for(a, user)
+        and is_due(a, days=days, max_count=settings.followup_max_per_application, now=now)
+    ]
 
 
 # --- writing ---------------------------------------------------------------------
@@ -146,6 +170,8 @@ class FollowupDeps:
     create_draft: Callable = gmail.create_draft
     send_draft: Callable = gmail.send_draft
     load_resume: Callable = load_resume
+    draft_exists: Callable = gmail.draft_exists
+    sent_to_since: Callable = gmail.sent_to_since
 
 
 def follow_up(
@@ -242,10 +268,38 @@ def follow_up(
     app.followup_text = body
     app.followup_count = (app.followup_count or 0) + 1
     app.followed_up_at = now
+    if status == "sent":
+        mark_followed_up(app, now)
     via = "same thread" if in_thread else f"{app.contact_source} address, resume + cover letter attached"
     app.followup_note = f"{'Sent' if status == 'sent' else 'Draft saved'} to {to} ({via})"
     db.commit()
     return status
+
+
+def reconcile_drafts(db: Session, user: User, creds, *, deps: FollowupDeps | None = None) -> int:
+    """Spot follow-up drafts the user has since sent from Gmail. Returns how many moved."""
+    deps = deps or FollowupDeps()
+    pending = db.scalars(
+        select(Application).where(
+            Application.user_id == user.id,
+            Application.followup_status == "drafted",
+            Application.followup_draft_id.is_not(None),
+        )
+    ).all()
+    moved = 0
+    for app in pending:
+        if deps.draft_exists(creds, app.followup_draft_id):
+            continue  # still sitting in Drafts
+        since = _aware(app.followed_up_at or app.last_activity) - timedelta(minutes=5)
+        if app.followup_to and deps.sent_to_since(creds, app.followup_to, since):
+            mark_followed_up(app, datetime.now(timezone.utc))
+            app.followup_note = f"Sent to {app.followup_to}"
+            moved += 1
+        else:
+            app.followup_status = "discarded"
+            app.followup_note = "Draft was deleted without sending"
+    db.commit()
+    return moved
 
 
 @dataclass

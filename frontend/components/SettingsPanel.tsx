@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Settings } from "@/lib/api";
-
-type Patch = Partial<Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me">>;
+import type { Settings, SettingsPatch as Patch } from "@/lib/api";
 
 export default function SettingsPanel({
   settings,
@@ -115,6 +113,35 @@ export default function SettingsPanel({
             </span>
           </span>
         </label>
+        <div className="text-sm">
+          <p className="text-slate-600">Follow up on applications from:</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {Object.entries(settings.sources).map(([key, name]) => {
+              const on = !settings.followup_off_sources.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() =>
+                    onSave({
+                      followup_off_sources: on
+                        ? [...settings.followup_off_sources, key]
+                        : settings.followup_off_sources.filter((s) => s !== key),
+                    })
+                  }
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                    on ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-400 line-through"
+                  }`}
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Tap to switch off. Job-board applications (e.g. Seek) often can&apos;t be followed up with the employer directly.
+          </p>
+        </div>
         <ul className="space-y-1 text-sm text-slate-600">
           <li>
             {settings.contact_lookup_enabled ? "✓" : "✗"} Company email lookup{" "}

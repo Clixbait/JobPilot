@@ -7,10 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.db import engine
+from app.db import SessionLocal, engine
 from app.routers import applications, auth, emails, settings as settings_router
 from app.schema_upgrade import upgrade_schema
 from app.scheduler import start_scheduler
+from app.services.sources import backfill_sources
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO)
@@ -25,6 +26,8 @@ os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 added = upgrade_schema(engine)
 if added:
     logging.getLogger("jobpilot").info("Added DB columns: %s", ", ".join(added))
+with SessionLocal() as _db:
+    backfill_sources(_db)
 
 
 @asynccontextmanager

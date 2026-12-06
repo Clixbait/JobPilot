@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Application, Email
 from app.services.contacts import address_of, is_usable_reply_address
+from app.services.sources import detect_source, merge_source
 
 CATEGORY_TO_STATUS = {
     "recruiter_outreach": "lead",
@@ -17,7 +18,9 @@ CATEGORY_TO_STATUS = {
     "rejection": "rejected",
 }
 
-STATUS_RANK = {"lead": 0, "applied": 1, "assessment": 2, "interview": 3, "offer": 4, "rejected": 4}
+STATUS_RANK = {
+    "lead": 0, "applied": 1, "followed_up": 2, "assessment": 3, "interview": 4, "offer": 5, "rejected": 5,
+}
 STATUSES = list(STATUS_RANK)
 UNKNOWN_ROLE = "Unknown role"
 
@@ -78,6 +81,7 @@ def link_email_to_application(db: Session, email: Email) -> Application | None:
         app.last_activity = max(_aware(app.last_activity), _aware(when))
 
     email.application_id = app.id
+    app.source = merge_source(app.source, detect_source(email.sender, f"{email.subject}\n{email.snippet}"))
     _update_contact(app, email, when)
     return app
 

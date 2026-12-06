@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { NewApplication } from "@/lib/api";
+import { SOURCE_LABELS, type NewApplication } from "@/lib/api";
 
 export default function AddApplication({
   onAdd,
@@ -11,9 +11,16 @@ export default function AddApplication({
   onClose: () => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const [form, setForm] = useState({ company: "", role: "", applied_on: today, contact_email: "", job_description: "" });
+  const [form, setForm] = useState({
+    company: "",
+    role: "",
+    applied_on: today,
+    source: "company",
+    contact_email: "",
+    job_description: "",
+  });
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e: React.FormEvent) => {
@@ -24,6 +31,7 @@ export default function AddApplication({
         company: form.company.trim(),
         role: form.role.trim() || "Unknown role",
         applied_on: form.applied_on ? new Date(form.applied_on).toISOString() : undefined,
+        source: form.source,
         contact_email: form.contact_email.trim() || undefined,
         job_description: form.job_description.trim() || undefined,
       });
@@ -50,6 +58,16 @@ export default function AddApplication({
       <label className="text-sm">
         Applied on
         <input type="date" value={form.applied_on} onChange={set("applied_on")} className={input} />
+      </label>
+      <label className="text-sm">
+        Applied through
+        <select value={form.source} onChange={set("source")} className={input}>
+          {Object.entries(SOURCE_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="text-sm">
         Contact email (optional)

@@ -29,6 +29,8 @@ class User(Base):
     about_me: Mapped[str | None] = mapped_column(Text)  # short blurb used in cover letters
     resume_filename: Mapped[str | None] = mapped_column(String(300))
     resume_text: Mapped[str | None] = mapped_column(Text)
+    # Comma-separated job sources with follow-ups switched off (None = default: seek)
+    followup_off_sources: Mapped[str | None] = mapped_column(String(200))
 
     emails: Mapped[list["Email"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     applications: Mapped[list["Application"]] = relationship(
@@ -46,8 +48,10 @@ class Application(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     company: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(200), default="Unknown role")
-    # lead | applied | assessment | interview | offer | rejected
+    # lead | applied | followed_up | assessment | interview | offer | rejected
     status: Mapped[str] = mapped_column(String(30), default="applied")
+    # Where the application was made: seek | linkedin | indeed | gradconnection | prosple | company | other
+    source: Mapped[str | None] = mapped_column(String(30))
     last_activity: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

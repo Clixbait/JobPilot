@@ -7,12 +7,13 @@
 ## Features
 
 - **Inbox triage**: LLM classifies emails into 8 job-search categories, extracting company and role.
-- **Auto-updating tracker**: emails roll up into applications that move through Lead → Applied → Assessment → Interview → Offer / Rejected.
+- **Auto-updating tracker**: emails roll up into applications that move through Lead → Applied → Followed up → Assessment → Interview → Offer / Rejected.
+- **Source categories**: each application is tagged Seek, LinkedIn, Indeed, GradConnection, Prosple, Company site or Other (detected from the sender domain), with filter tabs and per-source follow-up switches (Seek off by default, since job-board applications often can't be followed up with the employer).
 - **AI reply drafts**: one click writes a reply and saves it as a Gmail draft in the same thread.
 - **Automatic follow-ups**: if an application hears nothing back for N days (default 3), JobPilot writes a follow-up:
   - **In the same thread** when the company emailed you from a real address.
   - **To the company's careers/HR inbox** when it only came from a no-reply or applicant-tracking-system address (Workday, Greenhouse, Lever...). The address is looked up with Hunter.io, and the email gets your **resume + an AI-tailored cover letter PDF** attached.
-  - Saved as Gmail drafts by default; optional auto-send.
+  - Saved as Gmail drafts by default; optional auto-send. When a follow-up is sent (auto-send, or you send the draft from Gmail, which is detected on the next sync), the card moves to **Followed up**.
 - **Background scheduler**: syncs the inbox and processes due follow-ups every 30 minutes.
 - **Manual applications**: add jobs you applied for on a website, with an optional job description for better cover letters.
 - **Analytics**: response rate and interview rate across your applications.
@@ -46,6 +47,7 @@ backend/app/
     followups.py     due detection, follow-up + cover letter writing, draft/send
     contacts.py      reply-address checks, Hunter.io careers-inbox lookup
     documents.py     resume upload/parsing, cover letter PDF
+    sources.py       Seek / LinkedIn / Indeed / company detection
   scheduler.py       APScheduler job: sync + follow-ups every N minutes
   schema_upgrade.py  adds new columns to an existing DB
   security.py        Fernet encryption for OAuth tokens

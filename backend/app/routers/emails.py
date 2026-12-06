@@ -9,6 +9,7 @@ from app.schemas import DraftRequest, EmailOut, SyncResult
 from app.services import gmail
 from app.services.drafts import generate_reply
 from app.services.llm import LLMError
+from app.services.followups import reconcile_drafts
 from app.services.sync import sync_user
 
 router = APIRouter(prefix="/emails", tags=["emails"])
@@ -22,6 +23,8 @@ def sync(user: User = Depends(current_user), db: Session = Depends(get_db)):
         # Stop cleanly; emails classified so far are already saved, the rest
         # get picked up on the next sync.
         raise HTTPException(502, f"AI classification failed: {exc}") from exc
+    # Also notice follow-up drafts the user has sent from Gmail since last time.
+    reconcile_drafts(db, user, gmail.credentials_for(user, db))
     return SyncResult(**stats.__dict__)
 
 

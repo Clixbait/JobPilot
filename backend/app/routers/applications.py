@@ -16,7 +16,16 @@ from app.schemas import (
 )
 from app.services import gmail
 from app.services.contacts import is_valid_email
-from app.services.followups import ELIGIBLE_STATUSES, due_date, follow_up, run_followups
+from app.services.followups import (
+    ELIGIBLE_STATUSES,
+    due_date,
+    follow_up,
+    followups_enabled_for,
+    mark_followed_up,
+    reconcile_drafts,
+    run_followups,
+)
+from app.services.sources import SOURCES
 from app.services.tracker import STATUSES
 
 router = APIRouter(tags=["applications"])
@@ -24,7 +33,8 @@ router = APIRouter(tags=["applications"])
 
 def _out(app: Application, user: User) -> ApplicationOut:
     out = ApplicationOut.model_validate(app)
-    if app.status in ELIGIBLE_STATUSES and not app.followup_count:
+    out.followups_enabled = followups_enabled_for(app, user)
+    if out.followups_enabled and app.status in ELIGIBLE_STATUSES and not app.followup_count:
         out.followup_due_at = due_date(app, user)
     return out
 
@@ -65,6 +75,8 @@ def create_application(
     contact = (body.contact_email or "").strip().lower() or None
     if contact and not is_valid_email(contact):
         raise HTTPException(422, "Contact email doesn't look valid")
+    if body.source not in SOURCES:
+        raise HTTPException(422, f"source must be one of {list(SOURCES)}")
 
     when = body.applied_on or datetime.now(timezone.utc)
     app = Application(
@@ -72,6 +84,7 @@ def create_application(
         company=company,
         role=role,
         status="applied",
+        source=body.source,
         last_activity=when,
         created_at=when,
         contact_email=contact,
@@ -96,7 +109,14 @@ def update_application(
     if body.status is not None:
         if body.status not in STATUSES:
             raise HTTPException(422, f"status must be one of {STATUSES}")
+        if body.status == "followed_up":
+            # Followed up yourself (phone, LinkedIn message...) or sent the draft.
+            mark_followed_up(app, datetime.now(timezone.utc))
         app.status = body.status
+    if body.source is not None:
+        if body.source not in SOURCES:
+            raise HTTPException(422, f"source must be one of {list(SOURCES)}")
+        app.source = body.source
     if body.contact_email is not None:
         contact = body.contact_email.strip().lower()
         if contact and not is_valid_email(contact):
@@ -135,6 +155,7 @@ def follow_up_now(app_id: int, user: User = Depends(current_user), db: Session =
 def run_due_followups(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Process every application that's currently due (the scheduler also does this)."""
     creds = gmail.credentials_for(user, db)
+    reconcile_drafts(db, user, creds)
     r = run_followups(db, user, creds)
     return FollowupRunOut(
         due=r.due, drafted=r.drafted, sent=r.sent, needs_contact=r.needs_contact, failed=r.failed,

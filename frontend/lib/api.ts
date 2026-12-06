@@ -24,6 +24,7 @@ export type Application = {
   company: string;
   role: string;
   status: string;
+  source: string | null;
   last_activity: string;
   created_at: string;
   contact_email: string | null;
@@ -36,6 +37,7 @@ export type Application = {
   followup_text: string | null;
   followup_note: string | null;
   followup_due_at: string | null;
+  followups_enabled: boolean;
 };
 
 export type Settings = {
@@ -49,6 +51,8 @@ export type Settings = {
   contact_lookup_enabled: boolean;
   scheduler_enabled: boolean;
   scheduler_interval_minutes: number;
+  followup_off_sources: string[];
+  sources: Record<string, string>;
 };
 
 export type FollowupRun = {
@@ -64,6 +68,7 @@ export type NewApplication = {
   company: string;
   role: string;
   applied_on?: string;
+  source: string;
   contact_email?: string;
   job_description?: string;
 };
@@ -128,7 +133,7 @@ export const api = {
   followUpNow: (id: number) => request<Application>(`/applications/${id}/follow-up`, { method: "POST" }),
   runFollowups: () => request<FollowupRun>("/follow-ups/run", { method: "POST" }),
   settings: () => request<Settings>("/settings"),
-  updateSettings: (patch: Partial<Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me">>) =>
+  updateSettings: (patch: SettingsPatch) =>
     request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),
   uploadResume: (file: File) => {
     const form = new FormData();
@@ -138,7 +143,31 @@ export const api = {
   stats: () => request<Stats>("/stats"),
 };
 
-export const STATUSES = ["lead", "applied", "assessment", "interview", "offer", "rejected"] as const;
+export type SettingsPatch = Partial<
+  Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me" | "followup_off_sources">
+>;
+
+export const STATUSES = ["lead", "applied", "followed_up", "assessment", "interview", "offer", "rejected"] as const;
+
+export const STATUS_LABELS: Record<string, string> = {
+  lead: "Lead",
+  applied: "Applied",
+  followed_up: "Followed up",
+  assessment: "Assessment",
+  interview: "Interview",
+  offer: "Offer",
+  rejected: "Rejected",
+};
+
+export const SOURCE_LABELS: Record<string, string> = {
+  seek: "Seek",
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  gradconnection: "GradConnection",
+  prosple: "Prosple",
+  company: "Company site",
+  other: "Other",
+};
 
 export const CATEGORY_LABELS: Record<string, string> = {
   application_confirmation: "Applied",

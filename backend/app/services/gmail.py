@@ -217,3 +217,22 @@ def _extract_text(payload: dict) -> str:
     if plain:
         return "\n".join(plain).strip()
     return "\n".join(html_parts).strip()
+
+
+def draft_exists(creds: Credentials, draft_id: str) -> bool:
+    from googleapiclient.errors import HttpError
+
+    try:
+        gmail_service(creds).users().drafts().get(userId="me", id=draft_id, format="minimal").execute()
+        return True
+    except HttpError as exc:
+        if getattr(exc, "status_code", None) == 404 or (exc.resp is not None and exc.resp.status == 404):
+            return False
+        raise
+
+
+def sent_to_since(creds: Credentials, to: str, since: datetime) -> bool:
+    """True if the user has sent an email to `to` since `since`."""
+    query = f"in:sent to:{to} after:{int(since.timestamp())}"
+    resp = gmail_service(creds).users().messages().list(userId="me", q=query, maxResults=1).execute()
+    return bool(resp.get("messages"))

@@ -1,18 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { STATUSES, type Application } from "@/lib/api";
+import { useMemo, useState } from "react";
+import { SOURCE_LABELS, STATUS_LABELS, STATUSES, type Application } from "@/lib/api";
 
 const COLUMN_STYLE: Record<string, string> = {
   lead: "border-t-slate-400",
   applied: "border-t-sky-500",
+  followed_up: "border-t-cyan-500",
   assessment: "border-t-amber-500",
   interview: "border-t-indigo-500",
   offer: "border-t-emerald-500",
   rejected: "border-t-rose-500",
 };
 
-const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const label = (s: string) => STATUS_LABELS[s] ?? s;
+const sourceLabel = (s: string | null) => SOURCE_LABELS[s ?? "other"] ?? "Other";
+
+const SOURCE_STYLE: Record<string, string> = {
+  seek: "bg-pink-100 text-pink-700",
+  linkedin: "bg-blue-100 text-blue-700",
+  indeed: "bg-violet-100 text-violet-700",
+  gradconnection: "bg-teal-100 text-teal-700",
+  prosple: "bg-orange-100 text-orange-700",
+  company: "bg-slate-200 text-slate-700",
+  other: "bg-slate-100 text-slate-500",
+};
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
 
 function FollowupBadge({ app }: { app: Application }) {
@@ -21,6 +33,9 @@ function FollowupBadge({ app }: { app: Application }) {
   if (s === "drafted") return <Badge tone="indigo">✎ Follow-up draft ready</Badge>;
   if (s === "needs_contact") return <Badge tone="amber">Needs contact email</Badge>;
   if (s === "failed") return <Badge tone="rose">Follow-up failed</Badge>;
+  if (s === "discarded") return <Badge tone="slate">Draft deleted</Badge>;
+  if (!app.followups_enabled && app.status === "applied")
+    return <Badge tone="slate">No auto follow-up ({sourceLabel(app.source)})</Badge>;
   if (app.followup_due_at) {
     const due = new Date(app.followup_due_at);
     return due <= new Date() ? (
@@ -59,7 +74,7 @@ function AppCard({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState(app.contact_email ?? "");
-  const canFollowUp = !["offer", "rejected"].includes(app.status);
+  const canFollowUp = !["offer", "rejected", "interview"].includes(app.status);
 
   const followUp = async () => {
     setBusy(true);
@@ -76,7 +91,10 @@ function AppCard({
         <p className="text-sm font-medium">{app.company}</p>
         <p className="text-xs text-slate-500">{app.role}</p>
       </button>
-      <div className="mt-1">
+      <div className="mt-1 flex flex-wrap gap-1">
+        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${SOURCE_STYLE[app.source ?? "other"] ?? SOURCE_STYLE.other}`}>
+          {sourceLabel(app.source)}
+        </span>
         <FollowupBadge app={app} />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
@@ -169,10 +187,35 @@ export default function Tracker({
   onContact: (id: number, email: string) => Promise<void>;
   onDelete: (id: number) => void;
 }) {
+  const [filter, setFilter] = useState<string>("all");
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const a of apps) c[a.source ?? "other"] = (c[a.source ?? "other"] ?? 0) + 1;
+    return c;
+  }, [apps]);
+  const tabs = ["all", ...Object.keys(SOURCE_LABELS).filter((k) => counts[k])];
+  const visible = filter === "all" ? apps : apps.filter((a) => (a.source ?? "other") === filter);
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="space-y-3">
+    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by where you applied">
+      {tabs.map((t) => (
+        <button
+          key={t}
+          role="tab"
+          aria-selected={filter === t}
+          onClick={() => setFilter(t)}
+          className={`rounded-full border px-3 py-1 text-sm ${
+            filter === t ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          {t === "all" ? "All" : SOURCE_LABELS[t]} <span className="opacity-70">{t === "all" ? apps.length : counts[t]}</span>
+        </button>
+      ))}
+    </div>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
       {STATUSES.map((status) => {
-        const items = apps.filter((a) => a.status === status);
+        const items = visible.filter((a) => a.status === status);
         return (
           <section
             key={status}
@@ -198,6 +241,7 @@ export default function Tracker({
           </section>
         );
       })}
+    </div>
     </div>
   );
 }

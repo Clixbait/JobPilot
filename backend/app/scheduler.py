@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import User
 from app.services import gmail
-from app.services.followups import run_followups
+from app.services.followups import reconcile_drafts, run_followups
 from app.services.llm import LLMError
 from app.services.sync import sync_user
 
@@ -24,6 +24,7 @@ def run_cycle() -> None:
             try:
                 stats = sync_user(db, user)
                 creds = gmail.credentials_for(user, db)
+                reconcile_drafts(db, user, creds)
                 result = run_followups(db, user, creds)
                 log.info(
                     "user=%s synced new=%s job=%s | follow-ups due=%s drafted=%s sent=%s needs_contact=%s failed=%s",

@@ -250,3 +250,107 @@ def test_tracker_records_thread_contact_but_not_noreply(db):
     link_email_to_application(db, email("Sarah <sarah@canva.com>", "b", 2))
     assert app.contact_email == "sarah@canva.com" and app.contact_source == "thread"
     assert app.thread_id == "th-b" and app.last_message_id == "<b@x>"
+
+
+# --- sources -----------------------------------------------------------------
+
+from app.services.sources import backfill_sources, detect_source, merge_source  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "sender,text,expected",
+    [
+        ("SEEK <noreply@s.seek.com.au>", "", "seek"),
+        ("LinkedIn <jobs-noreply@linkedin.com>", "", "linkedin"),
+        ("Indeed Apply <indeedapply@indeed.com>", "", "indeed"),
+        ("GradConnection <hello@gradconnection.com>", "", "gradconnection"),
+        ("Workday <canva@myworkday.com>", "Thanks for applying via SEEK", "seek"),
+        ("Talent <talent@canva.com>", "We received your application", "company"),
+        ("Jane <jane.recruiter@gmail.com>", "", "other"),
+        ("Atlassian <no-reply@atlassian.com>", "We seek passionate people", "company"),
+    ],
+)
+def test_detect_source(sender, text, expected):
+    assert detect_source(sender, text) == expected
+
+
+def test_merge_source_keeps_board_over_company():
+    assert merge_source(None, "company") == "company"
+    assert merge_source("seek", "company") == "seek"
+    assert merge_source("company", "linkedin") == "linkedin"
+    assert merge_source("other", "company") == "company"
+
+
+def test_seek_followups_off_by_default_and_toggleable(db):
+    user = user_of(db)
+    add_app(db, company="SeekCo", source="seek")
+    add_app(db, company="DirectCo", source="company")
+    assert [a.company for a in due_applications(db, user, now=NOW)] == ["DirectCo"]
+    user.followup_off_sources = ""  # user turned Seek back on
+    assert {a.company for a in due_applications(db, user, now=NOW)} == {"SeekCo", "DirectCo"}
+    user.followup_off_sources = "company,seek"
+    assert due_applications(db, user, now=NOW) == []
+
+
+def test_backfill_sources_from_linked_emails(db):
+    app = add_app(db, company="Canva")
+    db.add(Email(user_id=app.user_id, application_id=app.id, gmail_id="x", thread_id="t",
+                 sender="SEEK <noreply@seek.com.au>", subject="Application sent", category="application_confirmation"))
+    lonely = add_app(db, company="Manual Co", role="Dev")
+    db.commit()
+    assert backfill_sources(db) == 2
+    assert app.source == "seek" and lonely.source == "other"
+
+
+# --- followed up column ------------------------------------------------------
+
+from app.services.followups import reconcile_drafts  # noqa: E402
+
+
+def test_auto_send_moves_card_to_followed_up(db):
+    user = user_of(db)
+    user.followup_auto_send = True
+    app = add_app(db, contact_email="sarah@canva.com", contact_source="thread", thread_id="t1")
+    follow_up(db, user, app, creds=None, deps=make_deps(FakeGmail()), now=NOW)
+    assert app.status == "followed_up" and app.followup_status == "sent"
+
+
+def test_draft_stays_in_applied_until_sent(db):
+    app = add_app(db, contact_email="sarah@canva.com", contact_source="thread", thread_id="t1")
+    follow_up(db, user_of(db), app, creds=None, deps=make_deps(FakeGmail()), now=NOW)
+    assert app.status == "applied" and app.followup_status == "drafted"
+
+
+def test_reconcile_detects_sent_and_deleted_drafts(db):
+    user = user_of(db)
+    sent_app = add_app(db, company="Sent Co", followup_status="drafted", followup_draft_id="d1",
+                       followup_to="hr@sent.co", followed_up_at=NOW, followup_count=1)
+    gone_app = add_app(db, company="Gone Co", followup_status="drafted", followup_draft_id="d2",
+                       followup_to="hr@gone.co", followed_up_at=NOW, followup_count=1)
+    still_app = add_app(db, company="Still Co", followup_status="drafted", followup_draft_id="d3",
+                        followup_to="hr@still.co", followed_up_at=NOW, followup_count=1)
+    deps = FollowupDeps(
+        draft_exists=lambda creds, d: d == "d3",
+        sent_to_since=lambda creds, to, since: to == "hr@sent.co",
+    )
+    assert reconcile_drafts(db, user, creds=None, deps=deps) == 1
+    assert sent_app.status == "followed_up" and sent_app.followup_status == "sent"
+    assert gone_app.status == "applied" and gone_app.followup_status == "discarded"
+    assert still_app.followup_status == "drafted"
+
+
+def test_reply_after_follow_up_moves_card_forward(db):
+    uid = user_of(db).id
+    app = add_app(db, company="Canva", role="Grad", status="followed_up")
+    e = Email(user_id=uid, gmail_id="i1", thread_id="t", sender="sarah@canva.com", subject="Interview",
+              category="interview", company="Canva", role="Grad", received_at=NOW)
+    db.add(e)
+    db.flush()
+    link_email_to_application(db, e)
+    assert app.status == "interview"
+    e2 = Email(user_id=uid, gmail_id="c1", thread_id="t", sender="no-reply@canva.com", subject="Received",
+               category="application_confirmation", company="Canva", role="Grad", received_at=NOW)
+    db.add(e2)
+    db.flush()
+    link_email_to_application(db, e2)
+    assert app.status == "interview"  # never moves backwards

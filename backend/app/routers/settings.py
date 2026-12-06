@@ -7,7 +7,8 @@ from app.deps import current_user
 from app.models import User
 from app.schemas import SettingsOut, SettingsUpdate
 from app.services.documents import MAX_RESUME_BYTES, load_resume, save_resume
-from app.services.followups import followup_days
+from app.services.followups import followup_days, followup_off_sources
+from app.services.sources import SOURCES
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -25,6 +26,8 @@ def _out(user: User) -> SettingsOut:
         contact_lookup_enabled=bool(s.hunter_api_key),
         scheduler_enabled=s.scheduler_enabled,
         scheduler_interval_minutes=s.scheduler_interval_minutes,
+        followup_off_sources=sorted(followup_off_sources(user)),
+        sources=SOURCES,
     )
 
 
@@ -43,6 +46,11 @@ def update_settings(body: SettingsUpdate, user: User = Depends(current_user), db
         user.followup_auto_send = body.followup_auto_send
     if body.about_me is not None:
         user.about_me = body.about_me.strip() or None
+    if body.followup_off_sources is not None:
+        unknown = set(body.followup_off_sources) - set(SOURCES)
+        if unknown:
+            raise HTTPException(422, f"Unknown sources: {sorted(unknown)}")
+        user.followup_off_sources = ",".join(sorted(set(body.followup_off_sources)))
     db.commit()
     return _out(user)
 
