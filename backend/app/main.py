@@ -1,14 +1,19 @@
+import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.db import Base, engine
-from app.routers import applications, auth, emails
+from app.db import engine
+from app.routers import applications, auth, emails, settings as settings_router
+from app.schema_upgrade import upgrade_schema
+from app.scheduler import start_scheduler
 
 settings = get_settings()
+logging.basicConfig(level=logging.INFO)
 
 # oauthlib refuses plain-http redirects unless told this is local dev.
 if settings.backend_url.startswith("http://localhost"):
@@ -16,10 +21,21 @@ if settings.backend_url.startswith("http://localhost"):
 # Google may return scopes in a different order/format; don't treat that as an error.
 os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 
-# Simple auto-create for the MVP. Swap for Alembic migrations later.
-Base.metadata.create_all(bind=engine)
+# Create tables and add any new columns to an existing database.
+added = upgrade_schema(engine)
+if added:
+    logging.getLogger("jobpilot").info("Added DB columns: %s", ", ".join(added))
 
-app = FastAPI(title="JobPilot API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    scheduler = start_scheduler()
+    yield
+    if scheduler:
+        scheduler.shutdown(wait=False)
+
+
+app = FastAPI(title="JobPilot API", version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -39,6 +55,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(emails.router)
 app.include_router(applications.router)
+app.include_router(settings_router.router)
 
 
 @app.get("/health")

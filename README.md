@@ -1,6 +1,6 @@
 # JobPilot
 
-**An AI assistant that runs your job search inbox.** JobPilot connects to Gmail, classifies recruiter emails (interviews, assessments, offers, rejections, outreach), keeps an application tracker up to date automatically, and drafts replies that are saved to Gmail for you to review. It never sends anything on its own.
+**An AI assistant that runs your job search inbox.** JobPilot connects to Gmail, classifies recruiter emails (interviews, assessments, offers, rejections, outreach), keeps an application tracker up to date automatically, drafts replies, and automatically follows up on applications that go quiet, including finding the company's careers inbox and sending your resume with a tailored cover letter.
 
 ![stack](https://img.shields.io/badge/Next.js-15-black) ![stack](https://img.shields.io/badge/FastAPI-Python-009688) ![stack](https://img.shields.io/badge/PostgreSQL%20%2F%20SQLite-336791) ![stack](https://img.shields.io/badge/Gmail%20API-OAuth2-red)
 
@@ -9,6 +9,12 @@
 - **Inbox triage**: LLM classifies emails into 8 job-search categories, extracting company and role.
 - **Auto-updating tracker**: emails roll up into applications that move through Lead → Applied → Assessment → Interview → Offer / Rejected.
 - **AI reply drafts**: one click writes a reply and saves it as a Gmail draft in the same thread.
+- **Automatic follow-ups**: if an application hears nothing back for N days (default 3), JobPilot writes a follow-up:
+  - **In the same thread** when the company emailed you from a real address.
+  - **To the company's careers/HR inbox** when it only came from a no-reply or applicant-tracking-system address (Workday, Greenhouse, Lever...). The address is looked up with Hunter.io, and the email gets your **resume + an AI-tailored cover letter PDF** attached.
+  - Saved as Gmail drafts by default; optional auto-send.
+- **Background scheduler**: syncs the inbox and processes due follow-ups every 30 minutes.
+- **Manual applications**: add jobs you applied for on a website, with an optional job description for better cover letters.
 - **Analytics**: response rate and interview rate across your applications.
 - **Security-first design** (see below).
 
@@ -36,6 +42,12 @@ backend/app/
     drafts.py        LLM reply generation
     guard.py         prompt-injection defences
     tracker.py       email → application status pipeline
+    sync.py          Gmail → classifier → tracker
+    followups.py     due detection, follow-up + cover letter writing, draft/send
+    contacts.py      reply-address checks, Hunter.io careers-inbox lookup
+    documents.py     resume upload/parsing, cover letter PDF
+  scheduler.py       APScheduler job: sync + follow-ups every N minutes
+  schema_upgrade.py  adds new columns to an existing DB
   security.py        Fernet encryption for OAuth tokens
 frontend/
   app/               landing page + dashboard
@@ -53,6 +65,9 @@ Email is untrusted input from strangers, and the app holds access to a mailbox, 
 | OAuth CSRF / code interception | `state` checked against signed session; PKCE code verifier |
 | Prompt injection in emails | Email wrapped in randomised boundary tags; model told content is data; heuristic detector flags suspicious emails in the UI; LLM has no tools |
 | Malicious model output | Classifier output validated against a strict schema (unknown → `not_job`, fail closed); links stripped from generated replies |
+| Hallucinated or wrong recipients | The LLM never chooses an email address. Recipients come only from the company's own emails, the user, or Hunter.io's verified role-based addresses; no-reply and ATS addresses are filtered out |
+| Spamming companies | One follow-up per application, max 10 per run, only for applications still at "Applied"; drafts by default, auto-send is opt-in with a confirmation |
+| Malicious uploads | Resume must be a real PDF (magic bytes checked), under 5 MB, stored outside the web root |
 | Data minimisation | Full email bodies aren't stored, only a short snippet; bodies are re-fetched when drafting |
 
 ## Running locally (Windows + WSL)
@@ -96,6 +111,13 @@ npm run dev
 ```
 Open <http://localhost:3000> → **Connect Gmail** → **Sync inbox**.
 
+### Follow-ups setup
+1. Get a free API key at <https://hunter.io> → **API** and add `HUNTER_API_KEY=` to `backend/.env` (optional; without it, cards ask you for a contact email instead).
+2. In the dashboard open **Settings**, set your name, upload your resume (PDF) and pick how many days to wait.
+3. Leave **Auto-send** off at first and check the drafts in Gmail. Turn it on once you trust them.
+
+Follow-ups run automatically every 30 minutes while the backend is running, or press **Run follow-ups**.
+
 ### Optional: PostgreSQL
 ```bash
 docker compose up -d db
@@ -107,11 +129,11 @@ Then in `backend/.env`:
 ```bash
 cd backend && source .venv/bin/activate && pytest -q
 ```
-Covers prompt-injection guards, token encryption, classifier validation/fail-closed behaviour, link stripping, and the tracker status pipeline.
+Covers prompt-injection guards, token encryption, classifier validation/fail-closed behaviour, link stripping, the tracker status pipeline, and the follow-up engine (due rules, recipient selection, attachments, auto-send, per-run caps) using fake Gmail/LLM/Hunter clients.
 
 ## Roadmap
-- [ ] Background sync worker (scheduled, instead of the Sync button)
-- [ ] Follow-up reminders ("no reply in 7 days")
+- [x] Background sync worker
+- [x] Automatic follow-ups with resume + cover letter
 - [ ] Cover letter / outreach generator from a job ad + resume
 - [ ] Alembic migrations
 - [ ] Deploy (Vercel + Render/Railway) with HTTPS

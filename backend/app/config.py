@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     sync_window: str = "30d"
     sync_max_emails: int = 50
 
+    # Follow-ups
+    hunter_api_key: str = ""
+    followup_days_default: int = 3
+    followup_max_per_application: int = 1
+    followup_max_per_run: int = 10  # safety cap so a bug can't spam companies
+    uploads_dir: str = "./uploads"
+
+    # Background scheduler (auto sync + follow-ups)
+    scheduler_enabled: bool = True
+    scheduler_interval_minutes: int = 30
+
     @property
     def google_redirect_uri(self) -> str:
         return f"{self.backend_url}/auth/google/callback"

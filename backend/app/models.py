@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -23,6 +23,13 @@ class User(Base):
     encrypted_access_token: Mapped[str | None] = mapped_column(Text)
     token_expiry: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Follow-up settings
+    followup_days: Mapped[int | None] = mapped_column(Integer)
+    followup_auto_send: Mapped[bool | None] = mapped_column(default=False)
+    about_me: Mapped[str | None] = mapped_column(Text)  # short blurb used in cover letters
+    resume_filename: Mapped[str | None] = mapped_column(String(300))
+    resume_text: Mapped[str | None] = mapped_column(Text)
+
     emails: Mapped[list["Email"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     applications: Mapped[list["Application"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -30,7 +37,7 @@ class User(Base):
 
 
 class Application(Base):
-    """One job application, built up automatically from related emails."""
+    """One job application, built up automatically from related emails (or added manually)."""
 
     __tablename__ = "applications"
     __table_args__ = (UniqueConstraint("user_id", "company", "role", name="uq_app_company_role"),)
@@ -39,10 +46,29 @@ class Application(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     company: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(200), default="Unknown role")
-    # applied | assessment | interview | offer | rejected
+    # lead | applied | assessment | interview | offer | rejected
     status: Mapped[str] = mapped_column(String(30), default="applied")
     last_activity: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    # Who to contact. source: thread (a real reply address from their email),
+    # manual (entered by the user), lookup (company's public role-based address via Hunter.io)
+    contact_email: Mapped[str | None] = mapped_column(String(320))
+    contact_source: Mapped[str | None] = mapped_column(String(20))
+    # Last message from the company, so a follow-up lands in the same Gmail thread.
+    thread_id: Mapped[str | None] = mapped_column(String(100))
+    last_message_id: Mapped[str | None] = mapped_column(String(500))
+    last_subject: Mapped[str | None] = mapped_column(String(1000))
+    job_description: Mapped[str | None] = mapped_column(Text)  # optional, improves cover letters
+
+    # Follow-up state: none | drafted | sent | needs_contact | failed
+    followup_status: Mapped[str | None] = mapped_column(String(20), default="none")
+    followup_count: Mapped[int | None] = mapped_column(Integer, default=0)
+    followed_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    followup_draft_id: Mapped[str | None] = mapped_column(String(100))
+    followup_to: Mapped[str | None] = mapped_column(String(320))
+    followup_text: Mapped[str | None] = mapped_column(Text)
+    followup_note: Mapped[str | None] = mapped_column(String(500))
 
     user: Mapped[User] = relationship(back_populates="applications")
     emails: Mapped[list["Email"]] = relationship(back_populates="application")

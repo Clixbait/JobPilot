@@ -14,3 +14,6 @@ frontend/tsconfig.tsbuildinfo
 # Secrets
 .env
 .env.local
+
+# Uploaded resumes
+backend/uploads/

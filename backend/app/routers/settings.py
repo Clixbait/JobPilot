@@ -1,0 +1,62 @@
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_db
+from app.deps import current_user
+from app.models import User
+from app.schemas import SettingsOut, SettingsUpdate
+from app.services.documents import MAX_RESUME_BYTES, load_resume, save_resume
+from app.services.followups import followup_days
+
+router = APIRouter(prefix="/settings", tags=["settings"])
+
+
+def _out(user: User) -> SettingsOut:
+    s = get_settings()
+    return SettingsOut(
+        name=user.name,
+        email=user.email,
+        followup_days=followup_days(user),
+        followup_auto_send=bool(user.followup_auto_send),
+        about_me=user.about_me,
+        has_resume=load_resume(user.id) is not None,
+        resume_filename=user.resume_filename,
+        contact_lookup_enabled=bool(s.hunter_api_key),
+        scheduler_enabled=s.scheduler_enabled,
+        scheduler_interval_minutes=s.scheduler_interval_minutes,
+    )
+
+
+@router.get("", response_model=SettingsOut)
+def get_user_settings(user: User = Depends(current_user)):
+    return _out(user)
+
+
+@router.patch("", response_model=SettingsOut)
+def update_settings(body: SettingsUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.name is not None:
+        user.name = body.name.strip() or None
+    if body.followup_days is not None:
+        user.followup_days = body.followup_days
+    if body.followup_auto_send is not None:
+        user.followup_auto_send = body.followup_auto_send
+    if body.about_me is not None:
+        user.about_me = body.about_me.strip() or None
+    db.commit()
+    return _out(user)
+
+
+@router.post("/resume", response_model=SettingsOut)
+async def upload_resume(
+    file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    data = await file.read(MAX_RESUME_BYTES + 1)
+    try:
+        text = save_resume(user.id, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    user.resume_text = text
+    user.resume_filename = (file.filename or "resume.pdf")[:300]
+    db.commit()
+    return _out(user)

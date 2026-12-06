@@ -1,14 +1,39 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import current_user
 from app.models import Application, User
-from app.schemas import ApplicationOut, ApplicationUpdate, Stats
+from app.schemas import (
+    ApplicationCreate,
+    ApplicationOut,
+    ApplicationUpdate,
+    FollowupRunOut,
+    Stats,
+)
+from app.services import gmail
+from app.services.contacts import is_valid_email
+from app.services.followups import ELIGIBLE_STATUSES, due_date, follow_up, run_followups
 from app.services.tracker import STATUSES
 
 router = APIRouter(tags=["applications"])
+
+
+def _out(app: Application, user: User) -> ApplicationOut:
+    out = ApplicationOut.model_validate(app)
+    if app.status in ELIGIBLE_STATUSES and not app.followup_count:
+        out.followup_due_at = due_date(app, user)
+    return out
+
+
+def _get_app(db: Session, user: User, app_id: int) -> Application:
+    app = db.get(Application, app_id)
+    if app is None or app.user_id != user.id:
+        raise HTTPException(404, "Application not found")
+    return app
 
 
 @router.get("/applications", response_model=list[ApplicationOut])
@@ -18,7 +43,46 @@ def list_applications(user: User = Depends(current_user), db: Session = Depends(
         .where(Application.user_id == user.id)
         .order_by(Application.last_activity.desc())
     )
-    return db.scalars(q).all()
+    return [_out(a, user) for a in db.scalars(q).all()]
+
+
+@router.post("/applications", response_model=ApplicationOut, status_code=201)
+def create_application(
+    body: ApplicationCreate, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """Add an application you made on a website (no confirmation email)."""
+    company, role = body.company.strip(), body.role.strip()
+    exists = db.scalar(
+        select(Application).where(
+            Application.user_id == user.id,
+            func.lower(Application.company) == company.lower(),
+            func.lower(Application.role) == role.lower(),
+        )
+    )
+    if exists:
+        raise HTTPException(409, "You already have this application in the tracker")
+
+    contact = (body.contact_email or "").strip().lower() or None
+    if contact and not is_valid_email(contact):
+        raise HTTPException(422, "Contact email doesn't look valid")
+
+    when = body.applied_on or datetime.now(timezone.utc)
+    app = Application(
+        user_id=user.id,
+        company=company,
+        role=role,
+        status="applied",
+        last_activity=when,
+        created_at=when,
+        contact_email=contact,
+        contact_source="manual" if contact else None,
+        job_description=(body.job_description or "").strip() or None,
+        followup_status="none",
+        followup_count=0,
+    )
+    db.add(app)
+    db.commit()
+    return _out(app, user)
 
 
 @router.patch("/applications/{app_id}", response_model=ApplicationOut)
@@ -28,14 +92,54 @@ def update_application(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    app = db.get(Application, app_id)
-    if app is None or app.user_id != user.id:
-        raise HTTPException(404, "Application not found")
-    if body.status not in STATUSES:
-        raise HTTPException(422, f"status must be one of {STATUSES}")
-    app.status = body.status
+    app = _get_app(db, user, app_id)
+    if body.status is not None:
+        if body.status not in STATUSES:
+            raise HTTPException(422, f"status must be one of {STATUSES}")
+        app.status = body.status
+    if body.contact_email is not None:
+        contact = body.contact_email.strip().lower()
+        if contact and not is_valid_email(contact):
+            raise HTTPException(422, "Contact email doesn't look valid")
+        app.contact_email = contact or None
+        app.contact_source = "manual" if contact else None
+        if app.followup_status == "needs_contact":
+            app.followup_status, app.followup_note = "none", None
+    if body.job_description is not None:
+        app.job_description = body.job_description.strip() or None
     db.commit()
-    return app
+    return _out(app, user)
+
+
+@router.delete("/applications/{app_id}", status_code=204)
+def delete_application(app_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    app = _get_app(db, user, app_id)
+    for email in app.emails:
+        email.application_id = None
+    db.delete(app)
+    db.commit()
+
+
+@router.post("/applications/{app_id}/follow-up", response_model=ApplicationOut)
+def follow_up_now(app_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Follow up on one application right now, even if it isn't due yet."""
+    app = _get_app(db, user, app_id)
+    if app.status in ("offer", "rejected"):
+        raise HTTPException(409, f"This application is already '{app.status}'")
+    creds = gmail.credentials_for(user, db)
+    follow_up(db, user, app, creds)
+    return _out(app, user)
+
+
+@router.post("/follow-ups/run", response_model=FollowupRunOut)
+def run_due_followups(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Process every application that's currently due (the scheduler also does this)."""
+    creds = gmail.credentials_for(user, db)
+    r = run_followups(db, user, creds)
+    return FollowupRunOut(
+        due=r.due, drafted=r.drafted, sent=r.sent, needs_contact=r.needs_contact, failed=r.failed,
+        details=r.details,
+    )
 
 
 @router.get("/stats", response_model=Stats)

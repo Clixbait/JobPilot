@@ -26,6 +26,46 @@ export type Application = {
   status: string;
   last_activity: string;
   created_at: string;
+  contact_email: string | null;
+  contact_source: string | null;
+  job_description: string | null;
+  followup_status: string | null;
+  followup_count: number | null;
+  followed_up_at: string | null;
+  followup_to: string | null;
+  followup_text: string | null;
+  followup_note: string | null;
+  followup_due_at: string | null;
+};
+
+export type Settings = {
+  name: string | null;
+  email: string;
+  followup_days: number;
+  followup_auto_send: boolean;
+  about_me: string | null;
+  has_resume: boolean;
+  resume_filename: string | null;
+  contact_lookup_enabled: boolean;
+  scheduler_enabled: boolean;
+  scheduler_interval_minutes: number;
+};
+
+export type FollowupRun = {
+  due: number;
+  drafted: number;
+  sent: number;
+  needs_contact: number;
+  failed: number;
+  details: string[];
+};
+
+export type NewApplication = {
+  company: string;
+  role: string;
+  applied_on?: string;
+  contact_email?: string;
+  job_description?: string;
 };
 
 export type Stats = {
@@ -49,18 +89,22 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isForm = init.body instanceof FormData;
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: "include", // send the session cookie
-    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    // Let the browser set the multipart boundary for file uploads.
+    headers: isForm ? init.headers : { "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
   if (!res.ok) {
     let detail = res.statusText;
     try {
-      detail = (await res.json()).detail ?? detail;
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? detail);
     } catch {}
     throw new ApiError(res.status, detail);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -76,6 +120,21 @@ export const api = {
   applications: () => request<Application[]>("/applications"),
   setStatus: (id: number, status: string) =>
     request<Application>(`/applications/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  updateApplication: (id: number, patch: { contact_email?: string; job_description?: string }) =>
+    request<Application>(`/applications/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  addApplication: (app: NewApplication) =>
+    request<Application>("/applications", { method: "POST", body: JSON.stringify(app) }),
+  deleteApplication: (id: number) => request<void>(`/applications/${id}`, { method: "DELETE" }),
+  followUpNow: (id: number) => request<Application>(`/applications/${id}/follow-up`, { method: "POST" }),
+  runFollowups: () => request<FollowupRun>("/follow-ups/run", { method: "POST" }),
+  settings: () => request<Settings>("/settings"),
+  updateSettings: (patch: Partial<Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me">>) =>
+    request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),
+  uploadResume: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Settings>("/settings/resume", { method: "POST", body: form });
+  },
   stats: () => request<Stats>("/stats"),
 };
 

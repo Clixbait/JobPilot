@@ -40,10 +40,59 @@ class ApplicationOut(BaseModel):
     status: str
     last_activity: datetime
     created_at: datetime
+    contact_email: str | None = None
+    contact_source: str | None = None
+    job_description: str | None = None
+    followup_status: str | None = None
+    followup_count: int | None = None
+    followed_up_at: datetime | None = None
+    followup_to: str | None = None
+    followup_text: str | None = None
+    followup_note: str | None = None
+    followup_due_at: datetime | None = None  # filled in by the router
 
 
 class ApplicationUpdate(BaseModel):
-    status: str
+    status: str | None = None
+    contact_email: str | None = Field(default=None, max_length=320)
+    job_description: str | None = Field(default=None, max_length=5000)
+
+
+class ApplicationCreate(BaseModel):
+    company: str = Field(min_length=1, max_length=200)
+    role: str = Field(default="Unknown role", min_length=1, max_length=200)
+    applied_on: datetime | None = None
+    contact_email: str | None = Field(default=None, max_length=320)
+    job_description: str | None = Field(default=None, max_length=5000)
+
+
+class SettingsOut(BaseModel):
+    name: str | None
+    email: str
+    followup_days: int
+    followup_auto_send: bool
+    about_me: str | None
+    has_resume: bool
+    resume_filename: str | None
+    contact_lookup_enabled: bool
+    scheduler_enabled: bool
+    scheduler_interval_minutes: int
+
+
+class SettingsUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=200)
+    followup_days: int | None = Field(default=None, ge=1, le=60)
+    followup_auto_send: bool | None = None
+    about_me: str | None = Field(default=None, max_length=1500)
+
+
+class FollowupRunOut(BaseModel):
+    due: int
+    drafted: int
+    sent: int
+    needs_contact: int
+    failed: int
+    details: list[str]
 
 
 class DraftRequest(BaseModel):

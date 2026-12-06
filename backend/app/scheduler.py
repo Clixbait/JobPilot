@@ -1,0 +1,58 @@
+"""Background job: every N minutes, sync each user's inbox, then run follow-ups."""
+
+import logging
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.db import SessionLocal
+from app.models import User
+from app.services import gmail
+from app.services.followups import run_followups
+from app.services.llm import LLMError
+from app.services.sync import sync_user
+
+log = logging.getLogger("jobpilot.scheduler")
+
+
+def run_cycle() -> None:
+    db = SessionLocal()
+    try:
+        users = db.scalars(select(User).where(User.encrypted_refresh_token.is_not(None))).all()
+        for user in users:
+            try:
+                stats = sync_user(db, user)
+                creds = gmail.credentials_for(user, db)
+                result = run_followups(db, user, creds)
+                log.info(
+                    "user=%s synced new=%s job=%s | follow-ups due=%s drafted=%s sent=%s needs_contact=%s failed=%s",
+                    user.id, stats.new, stats.job_related, result.due, result.drafted,
+                    result.sent, result.needs_contact, result.failed,
+                )
+            except LLMError as exc:
+                db.rollback()
+                log.warning("user=%s AI error, will retry next cycle: %s", user.id, exc)
+            except Exception:  # keep the scheduler alive for other users
+                db.rollback()
+                log.exception("user=%s cycle failed", user.id)
+    finally:
+        db.close()
+
+
+def start_scheduler() -> BackgroundScheduler | None:
+    settings = get_settings()
+    if not settings.scheduler_enabled:
+        return None
+    scheduler = BackgroundScheduler(timezone="UTC")
+    scheduler.add_job(
+        run_cycle,
+        "interval",
+        minutes=settings.scheduler_interval_minutes,
+        id="sync_and_followups",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.start()
+    log.info("Scheduler started: every %s min", settings.scheduler_interval_minutes)
+    return scheduler

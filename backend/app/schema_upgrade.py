@@ -1,0 +1,28 @@
+"""Tiny schema upgrader for the MVP.
+
+`create_all` makes new tables but won't add columns to tables that already
+exist, so an existing jobpilot.db would break when new fields are added.
+This adds any missing (nullable) columns. Swap for Alembic migrations later.
+"""
+
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
+
+from app.db import Base
+
+
+def upgrade_schema(engine: Engine) -> list[str]:
+    Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    added: list[str] = []
+
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            existing = {c["name"] for c in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                col_type = column.type.compile(dialect=engine.dialect)
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {col_type}'))
+                added.append(f"{table.name}.{column.name}")
+    return added

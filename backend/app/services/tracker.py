@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Application, Email
+from app.services.contacts import address_of, is_usable_reply_address
 
 CATEGORY_TO_STATUS = {
     "recruiter_outreach": "lead",
@@ -77,7 +78,21 @@ def link_email_to_application(db: Session, email: Email) -> Application | None:
         app.last_activity = max(_aware(app.last_activity), _aware(when))
 
     email.application_id = app.id
+    _update_contact(app, email, when)
     return app
+
+
+def _update_contact(app: Application, email: Email, when: datetime) -> None:
+    """Remember the latest company message so follow-ups reply in that thread."""
+    latest = app.last_activity is None or _aware(when) >= _aware(app.last_activity)
+    if latest or not app.thread_id:
+        app.thread_id = email.thread_id
+        app.last_message_id = email.message_id_header
+        app.last_subject = email.subject
+    # Never overwrite an address the user typed in themselves.
+    if app.contact_source != "manual" and is_usable_reply_address(email.sender):
+        app.contact_email = address_of(email.sender)
+        app.contact_source = "thread"
 
 
 def _aware(dt: datetime) -> datetime:

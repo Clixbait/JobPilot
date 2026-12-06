@@ -124,23 +124,66 @@ def create_reply_draft(
     in_reply_to: str | None,
 ) -> str:
     """Create a draft reply in the same Gmail thread. Returns the draft id."""
+    reply_subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"
+    return create_draft(
+        creds, to=to, subject=reply_subject, body=body, thread_id=thread_id, in_reply_to=in_reply_to
+    )
+
+
+@dataclass
+class Attachment:
+    filename: str
+    data: bytes
+    maintype: str = "application"
+    subtype: str = "pdf"
+
+
+def build_message(
+    *,
+    to: str,
+    subject: str,
+    body: str,
+    in_reply_to: str | None = None,
+    attachments: list[Attachment] | None = None,
+) -> EmailMessage:
     message = EmailMessage()
     message["To"] = parseaddr(to)[1] or to
-    message["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
+    message["Subject"] = subject
     if in_reply_to:
         message["In-Reply-To"] = in_reply_to
         message["References"] = in_reply_to
     message.set_content(body)
+    for att in attachments or []:
+        message.add_attachment(att.data, maintype=att.maintype, subtype=att.subtype, filename=att.filename)
+    return message
 
-    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
-    draft = (
-        gmail_service(creds)
-        .users()
-        .drafts()
-        .create(userId="me", body={"message": {"raw": raw, "threadId": thread_id}})
-        .execute()
+
+def create_draft(
+    creds: Credentials,
+    *,
+    to: str,
+    subject: str,
+    body: str,
+    thread_id: str | None = None,
+    in_reply_to: str | None = None,
+    attachments: list[Attachment] | None = None,
+) -> str:
+    """Create a Gmail draft (optionally in an existing thread). Returns the draft id."""
+    message = build_message(
+        to=to, subject=subject, body=body, in_reply_to=in_reply_to, attachments=attachments
     )
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+    payload: dict = {"raw": raw}
+    if thread_id:
+        payload["threadId"] = thread_id
+    draft = gmail_service(creds).users().drafts().create(userId="me", body={"message": payload}).execute()
     return draft["id"]
+
+
+def send_draft(creds: Credentials, draft_id: str) -> str:
+    """Send an existing draft (allowed by the gmail.compose scope). Returns the message id."""
+    sent = gmail_service(creds).users().drafts().send(userId="me", body={"id": draft_id}).execute()
+    return sent.get("id", "")
 
 
 # --- helpers -----------------------------------------------------------------
