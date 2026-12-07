@@ -231,8 +231,26 @@ def draft_exists(creds: Credentials, draft_id: str) -> bool:
         raise
 
 
-def sent_to_since(creds: Credentials, to: str, since: datetime) -> bool:
-    """True if the user has sent an email to `to` since `since`."""
-    query = f"in:sent to:{to} after:{int(since.timestamp())}"
-    resp = gmail_service(creds).users().messages().list(userId="me", q=query, maxResults=1).execute()
-    return bool(resp.get("messages"))
+@dataclass
+class SentMessage:
+    gmail_id: str
+    thread_id: str
+    recipients: set[str]
+    sent_at: datetime
+
+
+def list_sent_since(creds: Credentials, since: datetime, max_results: int = 100) -> list[SentMessage]:
+    """The user's sent emails since `since` (recipients + thread), newest first."""
+    from email.utils import getaddresses
+
+    svc = gmail_service(creds).users().messages()
+    query = f"in:sent after:{int(since.timestamp())}"
+    ids = [m["id"] for m in svc.list(userId="me", q=query, maxResults=max_results).execute().get("messages", [])]
+    out: list[SentMessage] = []
+    for mid in ids:
+        msg = svc.get(userId="me", id=mid, format="metadata", metadataHeaders=["To", "Cc"]).execute()
+        headers = [h["value"] for h in msg.get("payload", {}).get("headers", [])]
+        recipients = {addr.lower() for _, addr in getaddresses(headers) if addr}
+        sent_at = datetime.fromtimestamp(int(msg.get("internalDate", "0")) / 1000, tz=timezone.utc)
+        out.append(SentMessage(msg["id"], msg["threadId"], recipients, sent_at))
+    return out

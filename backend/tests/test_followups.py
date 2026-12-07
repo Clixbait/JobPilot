@@ -321,6 +321,13 @@ def test_draft_stays_in_applied_until_sent(db):
     assert app.status == "applied" and app.followup_status == "drafted"
 
 
+from app.services.gmail import SentMessage  # noqa: E402
+
+
+def sent(thread, to, at):
+    return SentMessage("m", thread, {to} if to else set(), at)
+
+
 def test_reconcile_detects_sent_and_deleted_drafts(db):
     user = user_of(db)
     sent_app = add_app(db, company="Sent Co", followup_status="drafted", followup_draft_id="d1",
@@ -331,12 +338,37 @@ def test_reconcile_detects_sent_and_deleted_drafts(db):
                         followup_to="hr@still.co", followed_up_at=NOW, followup_count=1)
     deps = FollowupDeps(
         draft_exists=lambda creds, d: d == "d3",
-        sent_to_since=lambda creds, to, since: to == "hr@sent.co",
+        list_sent_since=lambda creds, since: [sent("x", "hr@sent.co", NOW + timedelta(minutes=10))],
     )
-    assert reconcile_drafts(db, user, creds=None, deps=deps) == 1
+    assert reconcile_drafts(db, user, creds=None, deps=deps, now=NOW + timedelta(hours=1)) == 1
     assert sent_app.status == "followed_up" and sent_app.followup_status == "sent"
     assert gone_app.status == "applied" and gone_app.followup_status == "discarded"
     assert still_app.followup_status == "drafted"
+
+
+def test_reconcile_detects_handwritten_reply_in_thread(db):
+    app = add_app(db, company="Thread Co", thread_id="t-9")
+    deps = FollowupDeps(list_sent_since=lambda creds, since: [sent("t-9", "someone@thread.co", NOW)])
+    assert reconcile_drafts(db, user_of(db), creds=None, deps=deps, now=NOW) == 1
+    assert app.status == "followed_up"
+
+
+def test_reconcile_ignores_original_application_email(db):
+    # Applied by emailing hr@ the same day: that's the application, not a follow-up.
+    applied_at = NOW - timedelta(days=4)
+    app = add_app(db, company="Mail Co", contact_email="hr@mail.co", contact_source="manual", last_activity=applied_at)
+    same_day = FollowupDeps(list_sent_since=lambda c, s: [sent("a", "hr@mail.co", applied_at + timedelta(hours=3))])
+    assert reconcile_drafts(db, user_of(db), creds=None, deps=same_day, now=NOW) == 0
+    later = FollowupDeps(list_sent_since=lambda c, s: [sent("b", "hr@mail.co", applied_at + timedelta(days=3))])
+    assert reconcile_drafts(db, user_of(db), creds=None, deps=later, now=NOW) == 1
+    assert app.status == "followed_up"
+
+
+def test_reconcile_ignores_mail_before_last_company_message(db):
+    app = add_app(db, company="Old Co", thread_id="t-1", last_activity=NOW)
+    deps = FollowupDeps(list_sent_since=lambda c, s: [sent("t-1", None, NOW - timedelta(hours=1))])
+    assert reconcile_drafts(db, user_of(db), creds=None, deps=deps, now=NOW) == 0
+    assert app.status == "applied"
 
 
 def test_reply_after_follow_up_moves_card_forward(db):

@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db import Base
+from app.db import Base, UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -16,12 +16,12 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str | None] = mapped_column(String(200))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     # OAuth tokens are stored encrypted (see app/security.py), never in plain text.
     encrypted_refresh_token: Mapped[str | None] = mapped_column(Text)
     encrypted_access_token: Mapped[str | None] = mapped_column(Text)
-    token_expiry: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    token_expiry: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
     # Follow-up settings
     followup_days: Mapped[int | None] = mapped_column(Integer)
@@ -52,8 +52,8 @@ class Application(Base):
     status: Mapped[str] = mapped_column(String(30), default="applied")
     # Where the application was made: seek | linkedin | indeed | gradconnection | prosple | company | other
     source: Mapped[str | None] = mapped_column(String(30))
-    last_activity: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_activity: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     # Who to contact. source: thread (a real reply address from their email),
     # manual (entered by the user), lookup (company's public role-based address via Hunter.io)
@@ -68,7 +68,7 @@ class Application(Base):
     # Follow-up state: none | drafted | sent | needs_contact | failed
     followup_status: Mapped[str | None] = mapped_column(String(20), default="none")
     followup_count: Mapped[int | None] = mapped_column(Integer, default=0)
-    followed_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    followed_up_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     followup_draft_id: Mapped[str | None] = mapped_column(String(100))
     followup_to: Mapped[str | None] = mapped_column(String(320))
     followup_text: Mapped[str | None] = mapped_column(Text)
@@ -92,7 +92,7 @@ class Email(Base):
     sender: Mapped[str] = mapped_column(String(500))
     subject: Mapped[str] = mapped_column(String(1000), default="")
     snippet: Mapped[str] = mapped_column(Text, default="")
-    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
     # Classifier output
     category: Mapped[str] = mapped_column(String(30), default="unclassified")
@@ -106,7 +106,28 @@ class Email(Base):
     draft_text: Mapped[str | None] = mapped_column(Text)
     gmail_draft_id: Mapped[str | None] = mapped_column(String(100))
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="emails")
     application: Mapped[Application | None] = relationship(back_populates="emails")
+
+
+class Event(Base):
+    """Something dated: an interview, an assessment deadline, or a manual reminder."""
+
+    __tablename__ = "events"
+    __table_args__ = (UniqueConstraint("user_id", "email_id", name="uq_event_email"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"))
+    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id", ondelete="SET NULL"))
+    # interview | assessment | deadline | other
+    kind: Mapped[str] = mapped_column(String(20), default="other")
+    title: Mapped[str] = mapped_column(String(200))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    all_day: Mapped[bool] = mapped_column(default=False)
+    done: Mapped[bool] = mapped_column(default=False)
+    source: Mapped[str] = mapped_column(String(10), default="email")  # email | manual
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

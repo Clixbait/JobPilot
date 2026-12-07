@@ -87,6 +87,40 @@ export type SyncResult = {
   applications_touched: number;
 };
 
+export type AgendaItem = {
+  key: string;
+  kind: "interview" | "assessment" | "deadline" | "other" | "followup" | "followup_batch" | "send_draft";
+  title: string;
+  company: string | null;
+  application_id: number | null;
+  event_id: number | null;
+  starts_at: string;
+  all_day: boolean;
+  overdue: boolean;
+  calendar_url: string | null;
+};
+
+export type NewEvent = { title: string; kind: string; start: string; application_id?: number };
+
+export type Insights = {
+  total: number;
+  weekly: { week_start: string; count: number }[];
+  funnel: { stage: string; count: number }[];
+  by_source: {
+    source: string;
+    label: string;
+    applications: number;
+    responses: number;
+    interviews: number;
+    response_rate: number | null;
+  }[];
+  followup_effect: Record<
+    "with_followup" | "without_followup",
+    { applications: number; responses: number; response_rate: number | null }
+  >;
+  reply_time: { median_days: number | null; sample: number };
+};
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -125,13 +159,23 @@ export const api = {
   applications: () => request<Application[]>("/applications"),
   setStatus: (id: number, status: string) =>
     request<Application>(`/applications/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
-  updateApplication: (id: number, patch: { contact_email?: string; job_description?: string }) =>
+  updateApplication: (
+    id: number,
+    patch: { contact_email?: string; job_description?: string; source?: string; status?: string },
+  ) =>
     request<Application>(`/applications/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   addApplication: (app: NewApplication) =>
     request<Application>("/applications", { method: "POST", body: JSON.stringify(app) }),
   deleteApplication: (id: number) => request<void>(`/applications/${id}`, { method: "DELETE" }),
   followUpNow: (id: number) => request<Application>(`/applications/${id}/follow-up`, { method: "POST" }),
   runFollowups: () => request<FollowupRun>("/follow-ups/run", { method: "POST" }),
+  checkFollowups: () => request<{ moved: number }>("/follow-ups/check", { method: "POST" }),
+  upcoming: () => request<AgendaItem[]>("/upcoming"),
+  addEvent: (e: NewEvent) => request<{ id: number }>("/upcoming/events", { method: "POST", body: JSON.stringify(e) }),
+  setEventDone: (id: number, done = true) =>
+    request<{ ok: boolean }>(`/upcoming/events/${id}`, { method: "PATCH", body: JSON.stringify({ done }) }),
+  rescanDates: () => request<{ checked: number; found: number }>("/upcoming/rescan", { method: "POST" }),
+  insights: () => request<Insights>("/insights"),
   settings: () => request<Settings>("/settings"),
   updateSettings: (patch: SettingsPatch) =>
     request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),

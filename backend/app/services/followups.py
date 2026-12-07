@@ -171,7 +171,7 @@ class FollowupDeps:
     send_draft: Callable = gmail.send_draft
     load_resume: Callable = load_resume
     draft_exists: Callable = gmail.draft_exists
-    sent_to_since: Callable = gmail.sent_to_since
+    list_sent_since: Callable = gmail.list_sent_since
 
 
 def follow_up(
@@ -276,28 +276,60 @@ def follow_up(
     return status
 
 
-def reconcile_drafts(db: Session, user: User, creds, *, deps: FollowupDeps | None = None) -> int:
-    """Spot follow-up drafts the user has since sent from Gmail. Returns how many moved."""
+def reconcile_drafts(
+    db: Session, user: User, creds, *, deps: FollowupDeps | None = None, now: datetime | None = None
+) -> int:
+    """Notice follow-ups that have gone out and move those cards to "Followed up".
+
+    Counts as a follow-up: any email the user sent, after the company's last
+    message, either in that application's Gmail thread or to its contact /
+    follow-up address. That covers JobPilot drafts sent from Gmail and replies
+    written by hand. Uses one Gmail search for all applications. Returns how many moved.
+    """
     deps = deps or FollowupDeps()
-    pending = db.scalars(
+    now = now or datetime.now(timezone.utc)
+    candidates = db.scalars(
         select(Application).where(
             Application.user_id == user.id,
-            Application.followup_status == "drafted",
-            Application.followup_draft_id.is_not(None),
+            (Application.status == "applied") | (Application.followup_status == "drafted"),
+            Application.status.not_in(("offer", "rejected")),
         )
     ).all()
+    if not candidates:
+        return 0
+
+    oldest = min(_aware(a.last_activity) for a in candidates)
+    since = max(oldest, now - timedelta(days=60)) - timedelta(minutes=5)
+    sent = deps.list_sent_since(creds, since)
+
     moved = 0
-    for app in pending:
-        if deps.draft_exists(creds, app.followup_draft_id):
-            continue  # still sitting in Drafts
-        since = _aware(app.followed_up_at or app.last_activity) - timedelta(minutes=5)
-        if app.followup_to and deps.sent_to_since(creds, app.followup_to, since):
-            mark_followed_up(app, datetime.now(timezone.utc))
-            app.followup_note = f"Sent to {app.followup_to}"
-            moved += 1
+    for app in candidates:
+        drafted = app.followup_status == "drafted" and app.followed_up_at
+        if drafted:
+            after_thread = after_addr = min(_aware(app.last_activity), _aware(app.followed_up_at)) - timedelta(minutes=5)
         else:
-            app.followup_status = "discarded"
-            app.followup_note = "Draft was deleted without sending"
+            after_thread = _aware(app.last_activity)
+            # For plain address matches, ignore the first day: that's usually the
+            # application email itself, not a follow-up.
+            after_addr = after_thread + timedelta(hours=20)
+        addresses = {a for a in (app.followup_to, app.contact_email) if a}
+        match = next(
+            (
+                m for m in sent
+                if (app.thread_id and m.thread_id == app.thread_id and m.sent_at > after_thread)
+                or (addresses & m.recipients and m.sent_at > after_addr)
+            ),
+            None,
+        )
+        if match:
+            mark_followed_up(app, match.sent_at)
+            to = next(iter(addresses & match.recipients), None)
+            app.followup_note = f"Sent{f' to {to}' if to else ''} ({match.sent_at.astimezone().strftime('%d %b')}, detected in Gmail)"
+            moved += 1
+        elif app.followup_status == "drafted" and app.followup_draft_id:
+            if not deps.draft_exists(creds, app.followup_draft_id):
+                app.followup_status = "discarded"
+                app.followup_note = "Draft was deleted without sending"
     db.commit()
     return moved
 

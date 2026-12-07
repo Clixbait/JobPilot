@@ -41,6 +41,22 @@ def run_cycle() -> None:
         db.close()
 
 
+def check_sent_cycle() -> None:
+    """Light job: just look for follow-ups the user has sent from Gmail."""
+    db = SessionLocal()
+    try:
+        for user in db.scalars(select(User).where(User.encrypted_refresh_token.is_not(None))).all():
+            try:
+                moved = reconcile_drafts(db, user, gmail.credentials_for(user, db))
+                if moved:
+                    log.info("user=%s moved %s application(s) to Followed up", user.id, moved)
+            except Exception:
+                db.rollback()
+                log.exception("user=%s sent-check failed", user.id)
+    finally:
+        db.close()
+
+
 def start_scheduler() -> BackgroundScheduler | None:
     settings = get_settings()
     if not settings.scheduler_enabled:
@@ -51,6 +67,14 @@ def start_scheduler() -> BackgroundScheduler | None:
         "interval",
         minutes=settings.scheduler_interval_minutes,
         id="sync_and_followups",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        check_sent_cycle,
+        "interval",
+        minutes=settings.sent_check_interval_minutes,
+        id="check_sent",
         max_instances=1,
         coalesce=True,
     )

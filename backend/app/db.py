@@ -1,6 +1,9 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from datetime import datetime, timezone
+
+from sqlalchemy import DateTime, create_engine
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -22,3 +25,28 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+class UTCDateTime(TypeDecorator):
+    """Timezone-safe datetimes on every database.
+
+    SQLite has no timezone type and silently drops the offset, so 14:30+11:00
+    would come back as 14:30 UTC. Everything is converted to UTC on the way in
+    and comes back out as an aware UTC datetime.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        value = value.astimezone(timezone.utc)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value: datetime | None, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)

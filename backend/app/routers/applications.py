@@ -163,6 +163,14 @@ def run_due_followups(user: User = Depends(current_user), db: Session = Depends(
     )
 
 
+@router.post("/follow-ups/check")
+def check_sent_followups(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Cheap check the dashboard calls when you come back to the tab (e.g. after
+    hitting Send in Gmail): moves any followed-up applications along."""
+    moved = reconcile_drafts(db, user, gmail.credentials_for(user, db))
+    return {"moved": moved}
+
+
 @router.get("/stats", response_model=Stats)
 def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
     apps = db.scalars(select(Application).where(Application.user_id == user.id)).all()

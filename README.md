@@ -13,8 +13,11 @@
 - **Automatic follow-ups**: if an application hears nothing back for N days (default 3), JobPilot writes a follow-up:
   - **In the same thread** when the company emailed you from a real address.
   - **To the company's careers/HR inbox** when it only came from a no-reply or applicant-tracking-system address (Workday, Greenhouse, Lever...). The address is looked up with Hunter.io, and the email gets your **resume + an AI-tailored cover letter PDF** attached.
-  - Saved as Gmail drafts by default; optional auto-send. When a follow-up is sent (auto-send, or you send the draft from Gmail, which is detected on the next sync), the card moves to **Followed up**.
+  - Saved as Gmail drafts by default; optional auto-send. When a follow-up goes out, the card moves to **Followed up**: instantly with auto-send, or within moments of you hitting Send in Gmail (checked when you return to the tab and every 3 minutes in the background). Follow-ups you write by hand in the same thread count too.
 - **Background scheduler**: syncs the inbox and processes due follow-ups every 30 minutes.
+- **Built for lots of applications**: compact drag-and-drop board with collapsible, independently scrolling columns, a sortable list view, search (press `/`), and a side panel with each application's details and emails.
+- **Upcoming**: interview times and assessment deadlines are pulled out of your emails by the AI (resolving "next Tuesday at 2pm" against the email's date, in Sydney time), alongside follow-ups due and drafts waiting to be sent. One click adds an event to Google Calendar.
+- **Insights**: applications per week, a funnel, response rate by job source, whether following up gets more replies, and how long companies typically take to reply. Charts have hover tooltips and a table view.
 - **Manual applications**: add jobs you applied for on a website, with an optional job description for better cover letters.
 - **Analytics**: response rate and interview rate across your applications.
 - **Security-first design** (see below).
@@ -48,6 +51,8 @@ backend/app/
     contacts.py      reply-address checks, Hunter.io careers-inbox lookup
     documents.py     resume upload/parsing, cover letter PDF
     sources.py       Seek / LinkedIn / Indeed / company detection
+    events.py        dates from emails, Upcoming agenda, Google Calendar links
+    insights.py      stats for the Insights panel
   scheduler.py       APScheduler job: sync + follow-ups every N minutes
   schema_upgrade.py  adds new columns to an existing DB
   security.py        Fernet encryption for OAuth tokens

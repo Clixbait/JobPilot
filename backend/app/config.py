@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
 
+    timezone: str = "Australia/Sydney"  # used for dates in emails and the agenda
     sync_window: str = "30d"
     sync_max_emails: int = 50
 
@@ -35,6 +36,7 @@ class Settings(BaseSettings):
     # Background scheduler (auto sync + follow-ups)
     scheduler_enabled: bool = True
     scheduler_interval_minutes: int = 30
+    sent_check_interval_minutes: int = 3  # look for follow-ups sent from Gmail
 
     @property
     def google_redirect_uri(self) -> str:

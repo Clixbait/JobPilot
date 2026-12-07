@@ -8,7 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.routers import applications, auth, emails, settings as settings_router
+from app.routers import applications, auth, emails, insights, upcoming, settings as settings_router
 from app.schema_upgrade import upgrade_schema
 from app.scheduler import start_scheduler
 from app.services.sources import backfill_sources
@@ -59,6 +59,8 @@ app.include_router(auth.router)
 app.include_router(emails.router)
 app.include_router(applications.router)
 app.include_router(settings_router.router)
+app.include_router(upcoming.router)
+app.include_router(insights.router)
 
 
 @app.get("/health")

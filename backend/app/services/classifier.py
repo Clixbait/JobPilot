@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -24,6 +25,16 @@ Category = Literal[
 CATEGORIES: tuple[str, ...] = Category.__args__  # type: ignore[attr-defined]
 
 
+class EventInfo(BaseModel):
+    """A dated thing the email asks of the user: an interview, or a deadline."""
+
+    kind: Literal["interview", "assessment", "deadline", "other"]
+    title: str = Field(min_length=1, max_length=120)
+    # Local time as written in the email, "YYYY-MM-DDTHH:MM" or "YYYY-MM-DD" (all day).
+    start: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
+    end: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
+
+
 class Classification(BaseModel):
     category: Category = "not_job"
     company: str | None = Field(default=None, max_length=200)
@@ -31,6 +42,7 @@ class Classification(BaseModel):
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     summary: str = Field(default="", max_length=400)
     suspicious: bool = False
+    event: EventInfo | None = None
 
 
 SYSTEM_PROMPT = """You classify emails for a student's job search.
@@ -50,9 +62,19 @@ Categories:
 - other_job: job-related but none of the above (e.g. job alerts, career fair)
 - not_job: not about the user's job search
 
+Also extract "event" when the email gives a specific date for something the user must
+attend or finish: an interview time, an assessment / coding test deadline, or another
+deadline (e.g. accept offer by). Use the email's sent date to resolve "next Tuesday" etc.
+Give times in the email's own local time; if it names no timezone assume Australia/Sydney.
+Use "YYYY-MM-DDTHH:MM", or "YYYY-MM-DD" when there is no time. If there is no specific
+date, or the date was already in the past when the email was sent, set "event" to null.
+
 Respond with ONLY a JSON object, no prose:
 {"category": "...", "company": "... or null", "role": "... or null",
- "confidence": 0.0-1.0, "summary": "one short sentence", "suspicious": true|false}"""
+ "confidence": 0.0-1.0, "summary": "one short sentence", "suspicious": true|false,
+ "event": null | {"kind": "interview|assessment|deadline|other",
+                  "title": "short, e.g. Technical interview with Canva",
+                  "start": "YYYY-MM-DDTHH:MM", "end": "YYYY-MM-DDTHH:MM or null"}}"""
 
 
 def _extract_json(text: str) -> dict:
@@ -71,10 +93,12 @@ def classify_email(
     subject: str,
     body: str,
     *,
+    received_at: datetime | None = None,
     complete: Callable[..., str] = llm.complete,
 ) -> Classification:
     heuristic_flag = looks_like_injection(f"{subject}\n{body}")
-    wrapped, tag = wrap_untrusted(f"From: {sender}\nSubject: {subject}\n\n{body}")
+    sent = f"Sent: {received_at.strftime('%A %d %B %Y %H:%M %z')}\n" if received_at else ""
+    wrapped, tag = wrap_untrusted(f"From: {sender}\n{sent}Subject: {subject}\n\n{body}")
     user_msg = f"Classify the email inside the <{tag}> tags.\n\n{wrapped}"
 
     # Provider errors (no credits, bad key, rate limit) are NOT caught here: they
@@ -82,8 +106,16 @@ def classify_email(
     # being saved as "not_job" forever.
     raw = complete(SYSTEM_PROMPT, user_msg, max_tokens=300, json_mode=True)
     try:
-        result = Classification.model_validate(_extract_json(raw))
-    except (json.JSONDecodeError, ValidationError):
+        data = _extract_json(raw)
+        event = data.pop("event", None) if isinstance(data, dict) else None
+        result = Classification.model_validate(data)
+        # A malformed date shouldn't throw away an otherwise good classification.
+        if event:
+            try:
+                result.event = EventInfo.model_validate(event)
+            except ValidationError:
+                result.event = None
+    except (json.JSONDecodeError, ValidationError, TypeError):
         # Fail closed: unknown output is treated as not job-related.
         result = Classification(category="not_job", confidence=0.0, summary="Could not classify")
 

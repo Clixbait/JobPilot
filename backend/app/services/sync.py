@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.models import Email, User
 from app.services import gmail
 from app.services.classifier import classify_email
+from app.services.events import save_email_event
 from app.services.tracker import link_email_to_application
 
 # Bodies are only kept in memory during classification; we store a short snippet.
@@ -37,7 +38,7 @@ def sync_user(db: Session, user: User) -> SyncStats:
     # Oldest first, so the tracker sees events in the order they happened.
     for gmail_id in reversed(new_ids):
         fetched = gmail.fetch_message(creds, gmail_id)
-        result = classify_email(fetched.sender, fetched.subject, fetched.body)
+        result = classify_email(fetched.sender, fetched.subject, fetched.body, received_at=fetched.received_at)
 
         email = Email(
             user_id=user.id,
@@ -63,6 +64,7 @@ def sync_user(db: Session, user: User) -> SyncStats:
             app = link_email_to_application(db, email)
             if app:
                 touched.add(app.id)
+            save_email_event(db, email, result.event)
         db.commit()
 
     stats.applications_touched = len(touched)
