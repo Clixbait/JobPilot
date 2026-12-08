@@ -54,7 +54,9 @@ backend/app/
     events.py        dates from emails, Upcoming agenda, Google Calendar links
     insights.py      stats for the Insights panel
   scheduler.py       APScheduler job: sync + follow-ups every N minutes
-  schema_upgrade.py  adds new columns to an existing DB
+  migrate.py         runs Alembic migrations on startup (adopts pre-migration databases)
+  schema_upgrade.py  legacy: only used when adopting an old database
+migrations/          Alembic environment + versioned schema changes
   security.py        Fernet encryption for OAuth tokens
 frontend/
   app/               landing page + dashboard
@@ -132,16 +134,31 @@ docker compose up -d db
 Then in `backend/.env`:
 `DATABASE_URL=postgresql+psycopg://jobpilot:jobpilot@localhost:5432/jobpilot`
 
+## Database migrations
+
+The schema is managed with [Alembic](https://alembic.sqlalchemy.org/). The backend applies any pending migrations automatically when it starts, so after pulling an update you just restart it.
+
+Changing the schema:
+```bash
+cd backend && source .venv/bin/activate
+# 1. edit app/models.py
+alembic revision --autogenerate -m "add salary to applications"
+# 2. read the generated file in migrations/versions/ and fix anything autogenerate missed (renames, data changes)
+alembic upgrade head        # or just restart the backend
+alembic check               # confirms models and migrations agree
+```
+Databases created before migrations existed are detected on first start, brought up to the baseline without touching any data, and marked as migrated. On SQLite, migrations use Alembic's batch mode (SQLite can't alter most columns in place); on PostgreSQL they run as normal `ALTER TABLE`s.
+
 ## Tests
 ```bash
 cd backend && source .venv/bin/activate && pytest -q
 ```
-Covers prompt-injection guards, token encryption, classifier validation/fail-closed behaviour, link stripping, the tracker status pipeline, and the follow-up engine (due rules, recipient selection, attachments, auto-send, per-run caps) using fake Gmail/LLM/Hunter clients.
+Covers database migrations (fresh install, adopting old databases without data loss, future migrations on SQLite), prompt-injection guards, token encryption, classifier validation/fail-closed behaviour, link stripping, the tracker status pipeline, and the follow-up engine (due rules, recipient selection, attachments, auto-send, per-run caps) using fake Gmail/LLM/Hunter clients.
 
 ## Roadmap
 - [x] Background sync worker
 - [x] Automatic follow-ups with resume + cover letter
 - [ ] Cover letter / outreach generator from a job ad + resume
-- [ ] Alembic migrations
+- [x] Alembic migrations
 - [ ] Deploy (Vercel + Render/Railway) with HTTPS
 - [ ] Outlook / Microsoft Graph support

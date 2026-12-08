@@ -1,4 +1,8 @@
-"""Tiny schema upgrader for the MVP.
+"""LEGACY: only used to adopt databases created before Alembic (see app/migrate.py).
+
+New schema changes go in Alembic migrations (migrations/versions/), not here.
+
+Original notes - tiny schema upgrader for the MVP.
 
 `create_all` makes new tables but won't add columns to tables that already
 exist, so an existing jobpilot.db would break when new fields are added.

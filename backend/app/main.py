@@ -9,7 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.routers import applications, auth, emails, insights, upcoming, settings as settings_router
-from app.schema_upgrade import upgrade_schema
+from app.migrate import run_migrations
 from app.scheduler import start_scheduler
 from app.services.sources import backfill_sources
 
@@ -22,10 +22,8 @@ if settings.backend_url.startswith("http://localhost"):
 # Google may return scopes in a different order/format; don't treat that as an error.
 os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 
-# Create tables and add any new columns to an existing database.
-added = upgrade_schema(engine)
-if added:
-    logging.getLogger("jobpilot").info("Added DB columns: %s", ", ".join(added))
+# Bring the database schema up to date (Alembic migrations).
+logging.getLogger("jobpilot").info("Database: %s", run_migrations(engine))
 with SessionLocal() as _db:
     backfill_sources(_db)
 
