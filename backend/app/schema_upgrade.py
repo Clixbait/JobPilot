@@ -9,19 +9,21 @@ exist, so an existing jobpilot.db would break when new fields are added.
 This adds any missing (nullable) columns. Swap for Alembic migrations later.
 """
 
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.engine import Engine
 
 from app.db import Base
 
 
-def upgrade_schema(engine: Engine) -> list[str]:
-    Base.metadata.create_all(bind=engine)
+def upgrade_schema(engine: Engine, metadata: MetaData | None = None) -> list[str]:
+    """Create missing tables and add missing columns to match `metadata`."""
+    metadata = metadata if metadata is not None else Base.metadata
+    metadata.create_all(bind=engine)
     inspector = inspect(engine)
     added: list[str] = []
 
     with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
+        for table in metadata.sorted_tables:
             existing = {c["name"] for c in inspector.get_columns(table.name)}
             for column in table.columns:
                 if column.name in existing:

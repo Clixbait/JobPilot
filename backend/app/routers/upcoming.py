@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import current_user
 from app.models import Application, Email, Event, User
-from app.services import gmail
+from app.services import gmail, usage
+from app.services.prefilter import trim_body
 from app.services.classifier import classify_email
 from app.services.events import agenda, parse_local, save_email_event
 from app.services.llm import LLMError
@@ -101,7 +102,8 @@ def rescan(user: User = Depends(current_user), db: Session = Depends(get_db)):
     for email in emails:
         fetched = gmail.fetch_message(creds, email.gmail_id)
         try:
-            result = classify_email(fetched.sender, fetched.subject, fetched.body, received_at=fetched.received_at)
+            with usage.for_user(user.id):
+                result = classify_email(fetched.sender, fetched.subject, trim_body(fetched.body), received_at=fetched.received_at)
         except LLMError as exc:
             db.commit()
             raise HTTPException(502, f"AI error: {exc}") from exc

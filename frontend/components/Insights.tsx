@@ -11,6 +11,13 @@ const VIZ_STYLE = `
   --grid: #e5e7eb;
   --text-primary: #191919;
   --text-secondary: #666666;
+}
+.dark .viz-root {
+  --series-1: #338ced;
+  --series-muted: #3b4a5e;
+  --grid: #2b3342;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
 }`;
 
 const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);

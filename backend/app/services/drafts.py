@@ -52,5 +52,5 @@ def generate_reply(
         + (f"Extra instructions from the user: {extra}\n" if extra else "")
         + f"\n{wrapped}"
     )
-    text = complete(SYSTEM_PROMPT, user_msg, max_tokens=500)
+    text = complete(SYSTEM_PROMPT, user_msg, max_tokens=500, purpose="reply")
     return strip_links(text).strip()

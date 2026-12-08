@@ -83,6 +83,8 @@ class SettingsOut(BaseModel):
     scheduler_interval_minutes: int
     followup_off_sources: list[str]
     sources: dict[str, str]
+    prefilter_enabled: bool
+    ai_usage: dict
 
 
 class SettingsUpdate(BaseModel):
@@ -91,6 +93,7 @@ class SettingsUpdate(BaseModel):
     followup_auto_send: bool | None = None
     about_me: str | None = Field(default=None, max_length=1500)
     followup_off_sources: list[str] | None = None
+    prefilter_enabled: bool | None = None
 
 
 class FollowupRunOut(BaseModel):
@@ -111,6 +114,8 @@ class SyncResult(BaseModel):
     new: int
     job_related: int
     applications_touched: int
+    skipped: int = 0
+    ai_checked: int = 0
 
 
 class Stats(BaseModel):

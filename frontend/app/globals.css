@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "./theme-dark.css";
+
+/* `dark:` utilities follow the .dark class on <html> (set by the theme toggle). */
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color-scheme: light;
@@ -6,4 +10,10 @@
 
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Placeholder text: clearly lighter than real input in both themes. */
+::placeholder {
+  color: var(--color-slate-500);
+  opacity: 1;
 }

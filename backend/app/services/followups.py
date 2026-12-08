@@ -144,7 +144,7 @@ def write_followup(
         + (f"\nResume summary (the applicant's own, trusted):\n{resume_hint}\n" if resume_hint else "")
         + f"\n{wrapped}"
     )
-    return strip_links(complete(FOLLOWUP_SYSTEM, msg, max_tokens=400)).strip()
+    return strip_links(complete(FOLLOWUP_SYSTEM, msg, max_tokens=400, purpose="followup")).strip()
 
 
 def write_cover_letter(app: Application, user: User, *, complete: Callable[..., str] = llm.complete) -> str:
@@ -155,7 +155,7 @@ def write_cover_letter(app: Application, user: User, *, complete: Callable[..., 
         f"About me (trusted): {(user.about_me or '').strip()[:800] or 'n/a'}\n\n"
         f"Resume text (trusted):\n{(user.resume_text or '')[:6000]}\n\n{wrapped}"
     )
-    return strip_links(complete(COVER_LETTER_SYSTEM, msg, max_tokens=900)).strip()
+    return strip_links(complete(COVER_LETTER_SYSTEM, msg, max_tokens=900, purpose="cover_letter")).strip()
 
 
 # --- sending ---------------------------------------------------------------------
@@ -184,6 +184,13 @@ def follow_up(
     now: datetime | None = None,
 ) -> str:
     """Create (and optionally send) one follow-up. Returns the new followup_status."""
+    from app.services import usage
+
+    with usage.for_user(user.id):
+        return _follow_up(db, user, app, creds, deps=deps, now=now)
+
+
+def _follow_up(db, user, app, creds, *, deps, now) -> str:
     deps = deps or FollowupDeps()
     now = now or datetime.now(timezone.utc)
 

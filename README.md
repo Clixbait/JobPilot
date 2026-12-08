@@ -7,6 +7,7 @@
 ## Features
 
 - **Inbox triage**: LLM classifies emails into 8 job-search categories, extracting company and role.
+- **Free pre-filter + token trimming**: rule-based checks skip receipts, login codes, newsletters and social notifications before they reach the AI (anything mentioning jobs, from a job site/hiring platform, or in a tracked thread always goes through). Emails that do go to the AI have quoted replies and legal footers stripped. Monthly AI usage (tokens and optional cost estimate) is shown in Settings.
 - **Auto-updating tracker**: emails roll up into applications that move through Lead → Applied → Followed up → Assessment → Interview → Offer / Rejected.
 - **Source categories**: each application is tagged Seek, LinkedIn, Indeed, GradConnection, Prosple, Company site or Other (detected from the sender domain), with filter tabs and per-source follow-up switches (Seek off by default, since job-board applications often can't be followed up with the employer).
 - **AI reply drafts**: one click writes a reply and saves it as a Gmail draft in the same thread.
@@ -18,6 +19,7 @@
 - **Built for lots of applications**: compact drag-and-drop board with collapsible, independently scrolling columns, a sortable list view, search (press `/`), and a side panel with each application's details and emails.
 - **Upcoming**: interview times and assessment deadlines are pulled out of your emails by the AI (resolving "next Tuesday at 2pm" against the email's date, in Sydney time), alongside follow-ups due and drafts waiting to be sent. One click adds an event to Google Calendar.
 - **Insights**: applications per week, a funnel, response rate by job source, whether following up gets more replies, and how long companies typically take to reply. Charts have hover tooltips and a table view.
+- **Light / dark / system theme**: the dark theme is generated from Tailwind's palette (`frontend/scripts/gen-dark-theme.mjs`) by mirroring each colour scale, so every component gets a dark version without duplicate styles.
 - **Manual applications**: add jobs you applied for on a website, with an optional job description for better cover letters.
 - **Analytics**: response rate and interview rate across your applications.
 - **Security-first design** (see below).
@@ -53,6 +55,8 @@ backend/app/
     sources.py       Seek / LinkedIn / Indeed / company detection
     events.py        dates from emails, Upcoming agenda, Google Calendar links
     insights.py      stats for the Insights panel
+    prefilter.py     free pre-filter + email trimming before the AI
+    usage.py         records AI token usage per user and purpose
   scheduler.py       APScheduler job: sync + follow-ups every N minutes
   migrate.py         runs Alembic migrations on startup (adopts pre-migration databases)
   schema_upgrade.py  legacy: only used when adopting an old database
@@ -104,6 +108,7 @@ Edit `.env`:
 - `SESSION_SECRET`: `python -c "import secrets; print(secrets.token_urlsafe(48))"`
 - `TOKEN_ENCRYPTION_KEY`: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
 - `ANTHROPIC_API_KEY` (or set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`)
+- Optional: `LLM_PRICE_INPUT_PER_M` / `LLM_PRICE_OUTPUT_PER_M` (your model's USD price per million tokens) to show an estimated monthly cost
 
 Run it:
 ```bash

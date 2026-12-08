@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-haiku-5-5"
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
+    # Optional: your model's price in USD per million tokens, to show an estimated
+    # monthly cost in Settings (leave at 0 to show token counts only).
+    llm_price_input_per_m: float = 0.0
+    llm_price_output_per_m: float = 0.0
 
     timezone: str = "Australia/Sydney"  # used for dates in emails and the agenda
     sync_window: str = "30d"

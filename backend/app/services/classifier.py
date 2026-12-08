@@ -104,7 +104,7 @@ def classify_email(
     # Provider errors (no credits, bad key, rate limit) are NOT caught here: they
     # propagate so the sync stops and the email can be retried later, instead of
     # being saved as "not_job" forever.
-    raw = complete(SYSTEM_PROMPT, user_msg, max_tokens=300, json_mode=True)
+    raw = complete(SYSTEM_PROMPT, user_msg, max_tokens=300, json_mode=True, purpose="classify")
     try:
         data = _extract_json(raw)
         event = data.pop("event", None) if isinstance(data, dict) else None

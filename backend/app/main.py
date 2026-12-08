@@ -11,6 +11,7 @@ from app.db import SessionLocal, engine
 from app.routers import applications, auth, emails, insights, upcoming, settings as settings_router
 from app.migrate import run_migrations
 from app.scheduler import start_scheduler
+from app.services import usage  # noqa: F401  (saves AI token usage on commit)
 from app.services.sources import backfill_sources
 
 settings = get_settings()

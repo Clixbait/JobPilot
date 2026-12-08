@@ -6,7 +6,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import Email, User
 from app.schemas import DraftRequest, EmailOut, SyncResult
-from app.services import gmail
+from app.services import gmail, usage
 from app.services.drafts import generate_reply
 from app.services.llm import LLMError
 from app.services.followups import reconcile_drafts
@@ -58,14 +58,15 @@ def create_draft(
     # Re-fetch the full body from Gmail rather than storing it.
     fetched = gmail.fetch_message(creds, email.gmail_id)
     try:
-        text = generate_reply(
-            category=email.category,
-            sender=fetched.sender,
-            subject=fetched.subject,
-            body=fetched.body,
-            user_name=user.name,
-            extra_instructions=body.instructions,
-        )
+        with usage.for_user(user.id):
+            text = generate_reply(
+                category=email.category,
+                sender=fetched.sender,
+                subject=fetched.subject,
+                body=fetched.body,
+                user_name=user.name,
+                extra_instructions=body.instructions,
+            )
     except LLMError as exc:
         raise HTTPException(500, str(exc)) from exc
 

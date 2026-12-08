@@ -67,7 +67,7 @@ export default function AppDrawer({
   return (
     <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={`${app.company} details`}>
       <motion.div
-        className="absolute inset-0 bg-slate-900/20"
+        className="absolute inset-0 bg-slate-900/20 dark:bg-black/60"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

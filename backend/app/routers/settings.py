@@ -1,19 +1,32 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models import User
+from app.models import Email, User
 from app.schemas import SettingsOut, SettingsUpdate
 from app.services.documents import MAX_RESUME_BYTES, load_resume, save_resume
+from app.services.events import local_tz
 from app.services.followups import followup_days, followup_off_sources
 from app.services.sources import SOURCES
+from app.services.usage import month_summary
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 
-def _out(user: User) -> SettingsOut:
+def _usage(db: Session, user: User) -> dict:
+    s = get_settings()
+    summary = month_summary(db, user.id, local_tz())
+    if s.llm_price_input_per_m or s.llm_price_output_per_m:
+        summary["estimated_cost_usd"] = round(
+            summary["input_tokens"] / 1e6 * s.llm_price_input_per_m
+            + summary["output_tokens"] / 1e6 * s.llm_price_output_per_m, 4)
+    return summary
+
+
+def _out(user: User, db: Session) -> SettingsOut:
     s = get_settings()
     return SettingsOut(
         name=user.name,
@@ -28,12 +41,14 @@ def _out(user: User) -> SettingsOut:
         scheduler_interval_minutes=s.scheduler_interval_minutes,
         followup_off_sources=sorted(followup_off_sources(user)),
         sources=SOURCES,
+        prefilter_enabled=user.prefilter_enabled is not False,
+        ai_usage=_usage(db, user),
     )
 
 
 @router.get("", response_model=SettingsOut)
-def get_user_settings(user: User = Depends(current_user)):
-    return _out(user)
+def get_user_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _out(user, db)
 
 
 @router.patch("", response_model=SettingsOut)
@@ -51,8 +66,10 @@ def update_settings(body: SettingsUpdate, user: User = Depends(current_user), db
         if unknown:
             raise HTTPException(422, f"Unknown sources: {sorted(unknown)}")
         user.followup_off_sources = ",".join(sorted(set(body.followup_off_sources)))
+    if body.prefilter_enabled is not None:
+        user.prefilter_enabled = body.prefilter_enabled
     db.commit()
-    return _out(user)
+    return _out(user, db)
 
 
 @router.post("/resume", response_model=SettingsOut)
@@ -67,4 +84,14 @@ async def upload_resume(
     user.resume_text = text
     user.resume_filename = (file.filename or "resume.pdf")[:300]
     db.commit()
-    return _out(user)
+    return _out(user, db)
+
+
+@router.post("/recheck-skipped")
+def recheck_skipped(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Forget emails the pre-filter skipped, so the next sync looks at them again."""
+    removed = db.execute(
+        delete(Email).where(Email.user_id == user.id, Email.prefiltered.is_(True))
+    ).rowcount
+    db.commit()
+    return {"removed": removed}

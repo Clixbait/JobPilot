@@ -12,8 +12,9 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect
+from sqlalchemy import MetaData, create_engine, inspect
 from sqlalchemy.engine import Engine
+from sqlalchemy.pool import StaticPool
 
 from app.schema_upgrade import upgrade_schema
 
@@ -29,6 +30,24 @@ def alembic_config(script_location: Path | None = None) -> Config:
     return cfg
 
 
+def baseline_metadata(cfg: Config) -> MetaData:
+    """The schema exactly as the baseline migration defines it.
+
+    Built by running the baseline into a throwaway in-memory database and reading
+    it back, so adopting an old database can never get ahead of the baseline
+    (later migrations then apply normally on top).
+    """
+    scratch = create_engine("sqlite://", poolclass=StaticPool)
+    with scratch.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, BASELINE)
+        md = MetaData()
+        md.reflect(bind=conn)
+    md.remove(md.tables["alembic_version"])
+    cfg.attributes.pop("connection", None)
+    return md
+
+
 def run_migrations(engine: Engine, *, script_location: Path | None = None) -> str:
     """Returns what happened: 'created', 'adopted' or 'upgraded'."""
     tables = set(inspect(engine).get_table_names())
@@ -36,7 +55,7 @@ def run_migrations(engine: Engine, *, script_location: Path | None = None) -> st
     cfg = alembic_config(script_location)
 
     if "alembic_version" not in tables and "users" in tables:
-        added = upgrade_schema(engine)
+        added = upgrade_schema(engine, baseline_metadata(alembic_config(script_location)))
         log.info("Adopting existing database into migrations (added columns: %s)", ", ".join(added) or "none")
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn

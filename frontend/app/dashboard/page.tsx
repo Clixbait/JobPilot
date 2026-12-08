@@ -6,6 +6,7 @@ import AddApplication from "@/components/AddApplication";
 import SettingsPanel from "@/components/SettingsPanel";
 import StatsBar from "@/components/StatsBar";
 import Insights from "@/components/Insights";
+import ThemeToggle from "@/components/ThemeToggle";
 import Tracker from "@/components/Tracker";
 import Upcoming from "@/components/Upcoming";
 import {
@@ -109,7 +110,9 @@ export default function Dashboard() {
       try {
         const r = await api.sync();
         setMessage(
-          `Scanned ${r.fetched} emails · ${r.new} new · ${r.job_related} job-related · ${r.applications_touched} applications updated`,
+          r.new === 0
+            ? "No new emails since the last sync."
+            : `${r.new} new email${r.new === 1 ? "" : "s"}: ${r.skipped} skipped for free, ${r.ai_checked} checked by AI · ${r.job_related} job-related · ${r.applications_touched} application${r.applications_touched === 1 ? "" : "s"} updated`,
         );
         await refresh();
       } finally {
@@ -261,6 +264,16 @@ export default function Dashboard() {
       setUpcoming(await api.upcoming());
     });
 
+  const recheckSkipped = () =>
+    run(async () => {
+      const r = await api.recheckSkipped();
+      setMessage(
+        r.removed
+          ? `${r.removed} skipped email${r.removed === 1 ? "" : "s"} will be checked again on the next sync.`
+          : "No skipped emails to re-check.",
+      );
+    });
+
   const logout = async () => {
     await api.logout().catch(() => undefined);
     router.replace("/");
@@ -303,6 +316,7 @@ export default function Dashboard() {
           >
             Settings
           </button>
+          <ThemeToggle />
           <button onClick={logout} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
             Log out
           </button>
@@ -312,7 +326,7 @@ export default function Dashboard() {
       {message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      {showSettings && <SettingsPanel settings={settings} onSave={saveSettings} onUpload={uploadResume} />}
+      {showSettings && <SettingsPanel settings={settings} onSave={saveSettings} onUpload={uploadResume} onRecheck={recheckSkipped} />}
 
       <StatsBar stats={stats} />
 

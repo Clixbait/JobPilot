@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Float, false as sa_false, true as sa_true, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, UTCDateTime
@@ -31,6 +31,8 @@ class User(Base):
     resume_text: Mapped[str | None] = mapped_column(Text)
     # Comma-separated job sources with follow-ups switched off (None = default: seek)
     followup_off_sources: Mapped[str | None] = mapped_column(String(200))
+    # Skip obviously non-job emails without asking the AI (saves tokens).
+    prefilter_enabled: Mapped[bool] = mapped_column(default=True, server_default=sa_true())
 
     emails: Mapped[list["Email"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     applications: Mapped[list["Application"]] = relationship(
@@ -101,6 +103,8 @@ class Email(Base):
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     summary: Mapped[str | None] = mapped_column(Text)
     suspicious: Mapped[bool] = mapped_column(default=False)
+    # True when the free pre-filter skipped this email (the AI never saw it).
+    prefiltered: Mapped[bool] = mapped_column(default=False, server_default=sa_false())
 
     # Draft reply
     draft_text: Mapped[str | None] = mapped_column(Text)
@@ -131,3 +135,17 @@ class Event(Base):
     done: Mapped[bool] = mapped_column(default=False)
     source: Mapped[str] = mapped_column(String(10), default="email")  # email | manual
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class LLMUsage(Base):
+    """One AI call: what it was for and how many tokens it used."""
+
+    __tablename__ = "llm_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    purpose: Mapped[str] = mapped_column(String(30))  # classify | followup | cover_letter | reply
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)

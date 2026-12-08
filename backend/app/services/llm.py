@@ -12,7 +12,9 @@ class LLMError(RuntimeError):
     (missing key, no credits, bad model name, rate limit...)."""
 
 
-def complete(system: str, user: str, *, max_tokens: int = 800, json_mode: bool = False) -> str:
+def complete(
+    system: str, user: str, *, max_tokens: int = 800, json_mode: bool = False, purpose: str = "other"
+) -> str:
     settings = get_settings()
     provider = settings.llm_provider.lower()
 
@@ -31,6 +33,7 @@ def complete(system: str, user: str, *, max_tokens: int = 800, json_mode: bool =
             )
         except anthropic.APIError as exc:
             raise LLMError(f"Anthropic API error: {_message(exc)}") from exc
+        _track(purpose, settings.anthropic_model, getattr(resp, "usage", None), "input_tokens", "output_tokens")
         return "".join(block.text for block in resp.content if getattr(block, "type", "") == "text")
 
     if provider == "openai":
@@ -50,9 +53,21 @@ def complete(system: str, user: str, *, max_tokens: int = 800, json_mode: bool =
             )
         except openai.APIError as exc:
             raise LLMError(f"OpenAI API error: {_message(exc)}") from exc
+        _track(purpose, settings.openai_model, getattr(resp, "usage", None), "prompt_tokens", "completion_tokens")
         return resp.choices[0].message.content or ""
 
     raise LLMError(f"Unknown LLM_PROVIDER: {settings.llm_provider}")
+
+
+def _track(purpose: str, model: str, usage, in_field: str, out_field: str) -> None:
+    if usage is None:
+        return
+    from app.services import usage as usage_log  # imported lazily: models import config
+
+    usage_log.record(
+        purpose=purpose, model=model,
+        input_tokens=getattr(usage, in_field, 0) or 0, output_tokens=getattr(usage, out_field, 0) or 0,
+    )
 
 
 def _message(exc: Exception) -> str:

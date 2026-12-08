@@ -53,6 +53,8 @@ export type Settings = {
   scheduler_interval_minutes: number;
   followup_off_sources: string[];
   sources: Record<string, string>;
+  prefilter_enabled: boolean;
+  ai_usage: AiUsage;
 };
 
 export type FollowupRun = {
@@ -85,6 +87,17 @@ export type SyncResult = {
   new: number;
   job_related: number;
   applications_touched: number;
+  skipped: number;
+  ai_checked: number;
+};
+
+export type AiUsage = {
+  since: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  by_purpose: Record<string, { calls: number; input_tokens: number; output_tokens: number }>;
+  estimated_cost_usd?: number;
 };
 
 export type AgendaItem = {
@@ -176,6 +189,7 @@ export const api = {
     request<{ ok: boolean }>(`/upcoming/events/${id}`, { method: "PATCH", body: JSON.stringify({ done }) }),
   rescanDates: () => request<{ checked: number; found: number }>("/upcoming/rescan", { method: "POST" }),
   insights: () => request<Insights>("/insights"),
+  recheckSkipped: () => request<{ removed: number }>("/settings/recheck-skipped", { method: "POST" }),
   settings: () => request<Settings>("/settings"),
   updateSettings: (patch: SettingsPatch) =>
     request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),
@@ -188,7 +202,7 @@ export const api = {
 };
 
 export type SettingsPatch = Partial<
-  Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me" | "followup_off_sources">
+  Pick<Settings, "name" | "followup_days" | "followup_auto_send" | "about_me" | "followup_off_sources" | "prefilter_enabled">
 >;
 
 export const STATUSES = ["lead", "applied", "followed_up", "assessment", "interview", "offer", "rejected"] as const;
