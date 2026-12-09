@@ -2,7 +2,7 @@
 
 **An AI assistant that runs your job search inbox.** JobPilot connects to Gmail, classifies recruiter emails (interviews, assessments, offers, rejections, outreach), keeps an application tracker up to date automatically, drafts replies, and automatically follows up on applications that go quiet, including finding the company's careers inbox and sending your resume with a tailored cover letter.
 
-![stack](https://img.shields.io/badge/Next.js-15-black) ![stack](https://img.shields.io/badge/FastAPI-Python-009688) ![stack](https://img.shields.io/badge/PostgreSQL%20%2F%20SQLite-336791) ![stack](https://img.shields.io/badge/Gmail%20API-OAuth2-red)
+[![CI](https://github.com/Clixbait/JobPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Clixbait/JobPilot/actions/workflows/ci.yml) ![stack](https://img.shields.io/badge/Next.js-15-black) ![stack](https://img.shields.io/badge/FastAPI-Python-009688) ![stack](https://img.shields.io/badge/PostgreSQL%20%2F%20SQLite-336791) ![stack](https://img.shields.io/badge/Gmail%20API-OAuth2-red)
 
 ## Features
 
@@ -167,7 +167,11 @@ Production runs on **Vercel** (frontend), **Railway** (FastAPI in Docker) and **
 ## Tests
 ```bash
 cd backend && source .venv/bin/activate && pytest -q
+# also run the PostgreSQL tests against a local database:
+TEST_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/jobpilot pytest -q
 ```
+**CI** (GitHub Actions, every push and pull request): backend tests on SQLite and on a real PostgreSQL 16 service, migrations checked against the models and run down and back up on Postgres, a frontend type check and production build, and a Docker build of the backend image.
+
 Covers database migrations (fresh install, adopting old databases without data loss, future migrations on SQLite), prompt-injection guards, token encryption, classifier validation/fail-closed behaviour, link stripping, the tracker status pipeline, and the follow-up engine (due rules, recipient selection, attachments, auto-send, per-run caps) using fake Gmail/LLM/Hunter clients.
 
 ## Roadmap
