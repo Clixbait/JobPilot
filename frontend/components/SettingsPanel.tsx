@@ -45,7 +45,7 @@ export default function SettingsPanel({
   };
 
   return (
-    <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:grid-cols-2">
+    <section className="grid gap-4 rounded-2xl border border-slate-200/80 bg-white/80 p-5 shadow-sm backdrop-blur lg:grid-cols-2">
       <div className="space-y-3">
         <h3 className="font-semibold">Profile</h3>
         <label className="block text-sm">

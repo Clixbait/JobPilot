@@ -1,8 +1,9 @@
 "use client";
 
-import { MotionConfig, motion, useReducedMotion, type Variants } from "motion/react";
+import { MotionConfig, motion, type Variants } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import Backdrop from "@/components/Backdrop";
 import HeroPreview from "@/components/landing/HeroPreview";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -52,28 +53,6 @@ function Icon({ children }: { children: React.ReactNode }) {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
-  );
-}
-
-function Background() {
-  const reduce = useReducedMotion();
-  const drift = (x: number[], y: number[], d: number) =>
-    reduce ? {} : { animate: { x, y }, transition: { duration: d, repeat: Infinity, repeatType: "mirror" as const, ease: "easeInOut" as const } };
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      <div
-        className="absolute inset-0 opacity-[0.35]"
-        style={{
-          backgroundImage: "radial-gradient(var(--color-slate-300) 1px, transparent 1px)",
-          backgroundSize: "22px 22px",
-          maskImage: "radial-gradient(ellipse 70% 60% at 50% 30%, black, transparent)",
-          WebkitMaskImage: "radial-gradient(ellipse 70% 60% at 50% 30%, black, transparent)",
-        }}
-      />
-      <motion.div {...drift([0, 60, -20], [0, 30, 50], 18)} className="absolute -left-32 -top-32 h-[28rem] w-[28rem] rounded-full bg-indigo-300/40 blur-3xl" />
-      <motion.div {...drift([0, -50, 20], [0, 40, -10], 22)} className="absolute -right-24 top-24 h-[24rem] w-[24rem] rounded-full bg-violet-300/35 blur-3xl" />
-      <motion.div {...drift([0, 40, -30], [0, -30, 20], 26)} className="absolute bottom-0 left-1/3 h-[22rem] w-[22rem] rounded-full bg-sky-300/30 blur-3xl" />
-    </div>
   );
 }
 
@@ -131,7 +110,7 @@ function Landing() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative isolate min-h-screen overflow-x-hidden">
-        <Background />
+        <Backdrop />
 
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
           <Logo size={28} />

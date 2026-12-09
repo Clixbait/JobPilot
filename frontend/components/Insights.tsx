@@ -184,10 +184,10 @@ export default function Insights({ data }: { data: InsightsData | null }) {
   const thisWeek = data.weekly.at(-1)?.count ?? 0;
 
   return (
-    <section className="viz-root rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="viz-root rounded-2xl border border-slate-200/80 bg-white/80 p-5 shadow-sm backdrop-blur">
       <style>{VIZ_STYLE}</style>
       <header className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Insights</h2>
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">Insights</h2>
         <button
           onClick={() => setAsTable((v) => !v)}
           aria-pressed={asTable}

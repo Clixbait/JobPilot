@@ -145,9 +145,9 @@ export default function Upcoming({
   };
 
   return (
-    <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="flex flex-col rounded-2xl border border-slate-200/80 bg-white/80 p-5 shadow-sm backdrop-blur">
       <header className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Upcoming</h2>
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">Upcoming</h2>
         <button onClick={() => setAdding((v) => !v)} className="text-sm font-medium text-indigo-600 hover:underline">
           {adding ? "Close" : "+ Add"}
         </button>

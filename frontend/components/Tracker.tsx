@@ -109,7 +109,7 @@ export default function Tracker({
           <div className="relative">
             <svg
               viewBox="0 0 20 20"
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400"
               fill="currentColor"
               aria-hidden
             >
@@ -121,7 +121,7 @@ export default function Tracker({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search company or role   /"
               aria-label="Search applications"
-              className="w-60 rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-sm"
+              className="w-60 rounded-xl border border-slate-200 bg-white/80 py-1.5 pl-8 pr-3 text-sm backdrop-blur transition-shadow focus:shadow-md focus:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-300"
             />
           </div>
 

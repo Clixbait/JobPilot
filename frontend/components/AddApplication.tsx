@@ -45,7 +45,7 @@ export default function AddApplication({
 
   const input = "mt-1 w-full rounded-lg border border-slate-200 px-3 py-2";
   return (
-    <form onSubmit={submit} className="grid gap-3 rounded-xl border border-indigo-200 bg-white p-5 shadow-sm sm:grid-cols-2">
+    <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-indigo-200 bg-white/80 p-5 shadow-sm backdrop-blur sm:grid-cols-2">
       <h3 className="font-semibold sm:col-span-2">Add an application</h3>
       <label className="text-sm">
         Company *

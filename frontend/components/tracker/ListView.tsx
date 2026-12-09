@@ -74,7 +74,7 @@ export default function ListView({
   }
 
   return (
-    <div className="max-h-[calc(100vh-260px)] overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm [scrollbar-width:thin]">
+    <div className="max-h-[calc(100vh-260px)] overflow-auto rounded-2xl border border-slate-200/80 bg-white/80 shadow-sm backdrop-blur [scrollbar-width:thin]">
       <table className="w-full min-w-[760px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-slate-200">

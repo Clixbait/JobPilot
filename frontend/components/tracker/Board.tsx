@@ -116,10 +116,10 @@ function DraggableCard({ app, onOpen }: { app: Application; onOpen: (id: number)
         onClick={() => onOpen(app.id)}
         onKeyUp={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen(app.id)}
         aria-label={`${app.company}, ${app.role}. Enter to open, space to move.`}
-        className={`touch-manipulation select-none rounded-lg border px-2.5 py-2 outline-none transition-[opacity,box-shadow,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+        className={`touch-manipulation select-none rounded-xl border px-2.5 py-2 outline-none transition-[opacity,box-shadow,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-indigo-400 ${
           isDragging
             ? "border-dashed border-slate-300 bg-slate-100 opacity-40"
-            : "cursor-grab border-slate-200/70 bg-white hover:border-slate-300 hover:shadow-sm active:cursor-grabbing"
+            : "cursor-grab border-slate-200/70 bg-white hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-500/5 active:cursor-grabbing"
         }`}
       >
         <CardFace app={app} />
@@ -145,7 +145,7 @@ function Column({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const isTarget = isOver && dragging !== null && dragging.status !== status;
-  const ring = isTarget ? "border-indigo-200 bg-indigo-50/80 ring-2 ring-indigo-300" : "border-slate-200 bg-slate-50/80";
+  const ring = isTarget ? "border-indigo-200 bg-indigo-50/80 ring-2 ring-indigo-300" : "border-slate-200/80 bg-white/50 backdrop-blur";
 
   if (collapsed) {
     return (
@@ -170,7 +170,7 @@ function Column({
     <section
       ref={setNodeRef}
       aria-label={`${statusLabel(status)} column`}
-      className={`flex min-w-[208px] flex-1 basis-0 flex-col rounded-xl border border-t-4 transition-[background-color,box-shadow] duration-200 ${COLUMN_ACCENT[status]} ${ring}`}
+      className={`flex min-w-[208px] flex-1 basis-0 flex-col rounded-2xl border border-t-4 transition-[background-color,box-shadow] duration-200 ${COLUMN_ACCENT[status]} ${ring}`}
     >
       <header className="flex items-center justify-between px-3 pb-2 pt-2.5">
         <h3 className="text-sm font-semibold text-slate-700">{statusLabel(status)}</h3>
