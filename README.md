@@ -20,6 +20,7 @@
 - **Upcoming**: interview times and assessment deadlines are pulled out of your emails by the AI (resolving "next Tuesday at 2pm" against the email's date, in Sydney time), alongside follow-ups due and drafts waiting to be sent. One click adds an event to Google Calendar.
 - **Insights**: applications per week, a funnel, response rate by job source, whether following up gets more replies, and how long companies typically take to reply. Charts have hover tooltips and a table view.
 - **Light / dark / system theme**: the dark theme is generated from Tailwind's palette (`frontend/scripts/gen-dark-theme.mjs`) by mirroring each colour scale, so every component gets a dark version without duplicate styles.
+- **Try the demo**: one click from the landing page signs a visitor into their own throwaway account full of realistic sample data (fictional companies), so anyone can explore the board, agenda and insights without Gmail. Demo accounts can't sync, draft or send, never reach the AI or Hunter, and are deleted after 24 hours.
 - **Manual applications**: add jobs you applied for on a website, with an optional job description for better cover letters.
 - **Analytics**: response rate and interview rate across your applications.
 - **Security-first design** (see below).

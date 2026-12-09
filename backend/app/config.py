@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     allowed_emails: str = ""
     # Max AI calls per user per day (0 = unlimited). Protects your API credit.
     ai_daily_call_limit: int = 400
+    # "Try the demo": throwaway accounts with sample data (no Gmail or AI).
+    demo_enabled: bool = True
+    demo_ttl_hours: int = 24  # demo accounts are deleted after this long
+    demo_max_accounts: int = 200  # oldest are deleted beyond this
 
     @field_validator("database_url")
     @classmethod

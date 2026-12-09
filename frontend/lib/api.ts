@@ -1,6 +1,12 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type User = { id: number; email: string; name: string | null; gmail_needs_reconnect: boolean };
+export type User = {
+  id: number;
+  email: string;
+  name: string | null;
+  gmail_needs_reconnect: boolean;
+  is_demo: boolean;
+};
 
 export type JobStatus<T> = {
   kind: string;
@@ -161,6 +167,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       const body = await res.json();
       detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? detail);
     } catch {}
+    if (res.status === 403 && detail === "demo") {
+      detail = "That needs a real Gmail account, so it's switched off in the demo.";
+    }
     throw new ApiError(res.status, detail);
   }
   if (res.status === 204) return undefined as T;
@@ -188,6 +197,7 @@ export const api = {
   me: () => request<User>("/auth/me"),
   setName: (name: string) => request<User>("/auth/me", { method: "PATCH", body: JSON.stringify({ name }) }),
   logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  startDemo: () => request<{ ok: boolean }>("/auth/demo", { method: "POST" }),
   sync: () => runJob<SyncResult>("/emails/sync", "sync"),
   emails: () => request<Email[]>("/emails"),
   draft: (id: number, instructions?: string) =>

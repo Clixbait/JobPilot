@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import jobs
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_user, real_user
 from app.models import Application, Email, Event, User
 from app.services import gmail, usage
 from app.services.prefilter import trim_body
@@ -80,7 +80,7 @@ def update_event(event_id: int, body: EventUpdate, user: User = Depends(current_
 
 
 @router.post("/rescan", status_code=202)
-def rescan(user: User = Depends(current_user)):
+def rescan(user: User = Depends(real_user)):
     """Look for dates in older interview/assessment/offer emails (background job)."""
     job = jobs.start(user.id, "rescan", _rescan_job)
     return {"job": "rescan", "status": job.status}

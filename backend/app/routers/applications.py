@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import jobs
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_user, real_user
 from app.models import Application, User
 from app.schemas import (
     ApplicationCreate,
@@ -142,7 +142,7 @@ def delete_application(app_id: int, user: User = Depends(current_user), db: Sess
 
 
 @router.post("/applications/{app_id}/follow-up", response_model=ApplicationOut)
-def follow_up_now(app_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def follow_up_now(app_id: int, user: User = Depends(real_user), db: Session = Depends(get_db)):
     """Follow up on one application right now, even if it isn't due yet."""
     app = _get_app(db, user, app_id)
     if app.status in ("offer", "rejected"):
@@ -163,7 +163,7 @@ def _followups_job(db: Session, user: User) -> dict:
 
 
 @router.post("/follow-ups/run", status_code=202)
-def run_due_followups(user: User = Depends(current_user)):
+def run_due_followups(user: User = Depends(real_user)):
     """Process every due application in the background; poll GET /jobs/followups."""
     job = jobs.start(user.id, "followups", _followups_job)
     return {"job": "followups", "status": job.status}
@@ -173,6 +173,8 @@ def run_due_followups(user: User = Depends(current_user)):
 def check_sent_followups(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Cheap check the dashboard calls when you come back to the tab (e.g. after
     hitting Send in Gmail): moves any followed-up applications along."""
+    if user.is_demo:
+        return {"moved": 0}
     moved = reconcile_drafts(db, user, gmail.credentials_for(user, db))
     return {"moved": moved}
 

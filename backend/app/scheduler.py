@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import User
 from app.jobs import user_lock
-from app.services import gmail
+from app.services import demo, gmail
 from app.services.gmail import GmailReconnectRequired
 from app.services.followups import reconcile_drafts, run_followups
 from app.services.llm import LLMError
@@ -78,6 +78,19 @@ def check_sent_cycle() -> None:
         db.close()
 
 
+def cleanup_demo_cycle() -> None:
+    db = SessionLocal()
+    try:
+        removed = demo.cleanup(db)
+        if removed:
+            log.info("deleted %s expired demo account(s)", removed)
+    except Exception:
+        db.rollback()
+        log.exception("demo cleanup failed")
+    finally:
+        db.close()
+
+
 def start_scheduler() -> BackgroundScheduler | None:
     settings = get_settings()
     if not settings.scheduler_enabled:
@@ -99,6 +112,7 @@ def start_scheduler() -> BackgroundScheduler | None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(cleanup_demo_cycle, "interval", hours=1, id="demo_cleanup", max_instances=1, coalesce=True)
     scheduler.start()
     log.info("Scheduler started: every %s min", settings.scheduler_interval_minutes)
     return scheduler

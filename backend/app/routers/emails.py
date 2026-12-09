@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app import jobs
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_user, real_user
 from app.models import Email, User
 from app.schemas import DraftRequest, EmailOut, SyncResult
 from app.services import gmail, usage
@@ -24,7 +24,7 @@ def _sync_job(db: Session, user: User) -> dict:
 
 
 @router.post("/sync", status_code=202)
-def sync(user: User = Depends(current_user)):
+def sync(user: User = Depends(real_user)):
     """Start a sync in the background; poll GET /jobs/sync for the result."""
     job = jobs.start(user.id, "sync", _sync_job)
     return {"job": "sync", "status": job.status}
@@ -49,7 +49,7 @@ def list_emails(
 def create_draft(
     email_id: int,
     body: DraftRequest,
-    user: User = Depends(current_user),
+    user: User = Depends(real_user),
     db: Session = Depends(get_db),
 ):
     email = db.get(Email, email_id)

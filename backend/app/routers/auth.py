@@ -4,15 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from google_auth_oauthlib.flow import Flow
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models import Application, Email, Event, LLMUsage, Resume, User
+from app.models import User
 from app.schemas import UserOut, UserUpdate
 from app.security import get_cipher
+from app.services import demo
+from app.services.accounts import delete_user_data
 from app.services.gmail import SCOPES, get_profile_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -88,6 +90,18 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
     return RedirectResponse(f"{settings.frontend_url}/dashboard")
 
 
+@router.post("/demo")
+def start_demo(request: Request, db: Session = Depends(get_db)):
+    """Sign in to a fresh throwaway account full of sample data."""
+    if not get_settings().demo_enabled:
+        raise HTTPException(404, "The demo is switched off")
+    demo.cleanup(db)
+    user = demo.create_demo_user(db)
+    request.session.clear()
+    request.session["user_id"] = user.id
+    return {"ok": True}
+
+
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(current_user)):
     return user
@@ -104,19 +118,18 @@ def update_me(body: UserUpdate, user: User = Depends(current_user), db: Session 
 def delete_account(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Delete the account and everything stored for it, and revoke Gmail access."""
     token = None
-    try:
-        token = get_cipher().decrypt(user.encrypted_refresh_token or user.encrypted_access_token)
-    except RuntimeError:
-        pass
+    stored = user.encrypted_refresh_token or user.encrypted_access_token
+    if stored:  # demo accounts have no Google token
+        try:
+            token = get_cipher().decrypt(stored)
+        except RuntimeError:
+            pass
     if token:
         try:  # best effort: the data is deleted either way
             httpx.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
         except httpx.HTTPError:
             pass
-    # Explicit deletes: SQLite doesn't enforce ON DELETE CASCADE by default.
-    for model in (Event, LLMUsage, Resume, Email, Application):
-        db.execute(delete(model).where(model.user_id == user.id))
-    db.delete(user)
+    delete_user_data(db, user)
     db.commit()
     request.session.clear()
     return {"ok": True}

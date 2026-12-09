@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_user, real_user
 from app.models import Email, User
 from app.schemas import SettingsOut, SettingsUpdate
 from app.services.documents import MAX_RESUME_BYTES, load_resume, save_resume
@@ -74,7 +74,7 @@ def update_settings(body: SettingsUpdate, user: User = Depends(current_user), db
 
 @router.post("/resume", response_model=SettingsOut)
 async def upload_resume(
-    file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)
+    file: UploadFile = File(...), user: User = Depends(real_user), db: Session = Depends(get_db)
 ):
     data = await file.read(MAX_RESUME_BYTES + 1)
     try:
@@ -88,7 +88,7 @@ async def upload_resume(
 
 
 @router.post("/recheck-skipped")
-def recheck_skipped(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def recheck_skipped(user: User = Depends(real_user), db: Session = Depends(get_db)):
     """Forget emails the pre-filter skipped, so the next sync looks at them again."""
     removed = db.execute(
         delete(Email).where(Email.user_id == user.id, Email.prefiltered.is_(True))

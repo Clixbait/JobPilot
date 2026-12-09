@@ -36,6 +36,8 @@ class User(Base):
     # Set when Google rejects our refresh token (e.g. the 7-day limit for apps in
     # testing mode); the dashboard asks the user to reconnect.
     gmail_needs_reconnect: Mapped[bool] = mapped_column(default=False, server_default=sa_false())
+    # Throwaway "Try the demo" account: sample data, no Gmail, deleted after a day.
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=sa_false(), index=True)
 
     emails: Mapped[list["Email"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     applications: Mapped[list["Application"]] = relationship(

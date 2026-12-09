@@ -48,8 +48,16 @@ export default function Dashboard() {
         router.replace("/");
         return;
       }
-      if (e instanceof ApiError && e.status === 409 && e.message === "gmail_reconnect") {
+      if (
+        e instanceof ApiError &&
+        e.status === 409 &&
+        e.message === "gmail_reconnect"
+      ) {
         setNeedsReconnect(true);
+        return;
+      }
+      if (e instanceof ApiError && e.status === 403) {
+        setMessage(e.message); // demo: a heads-up, not an error
         return;
       }
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -138,14 +146,19 @@ export default function Dashboard() {
           r.needs_contact && `${r.needs_contact} need a contact email`,
           r.failed && `${r.failed} failed`,
         ].filter(Boolean);
-        setMessage(r.due === 0 ? "No follow-ups due right now." : `Follow-ups: ${parts.join(" · ")}`);
+        setMessage(
+          r.due === 0
+            ? "No follow-ups due right now."
+            : `Follow-ups: ${parts.join(" · ")}`,
+        );
         await refresh();
       } finally {
         setRunning(false);
       }
     });
 
-  const replaceApp = (updated: Application) => setApps((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+  const replaceApp = (updated: Application) =>
+    setApps((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
 
   // Optimistic: move the card instantly (so drag-and-drop feels smooth), then
   // sync with the server and put it back if the save fails.
@@ -170,11 +183,18 @@ export default function Dashboard() {
       const updated = await api.followUpNow(id);
       replaceApp(updated);
       refreshSide();
-      if (updated.followup_note) setMessage(`${updated.company}: ${updated.followup_note}`);
+      if (updated.followup_note)
+        setMessage(`${updated.company}: ${updated.followup_note}`);
     });
 
-  const updateApp = (id: number, patch: { contact_email?: string; job_description?: string; source?: string }) =>
-    run(async () => replaceApp(await api.updateApplication(id, patch)));
+  const updateApp = (
+    id: number,
+    patch: {
+      contact_email?: string;
+      job_description?: string;
+      source?: string;
+    },
+  ) => run(async () => replaceApp(await api.updateApplication(id, patch)));
 
   // Spot follow-ups you've just sent from Gmail as soon as you come back to
   // this tab, and every minute while one is waiting as a draft.
@@ -186,14 +206,17 @@ export default function Dashboard() {
       const { moved } = await api.checkFollowups();
       if (moved > 0) {
         await refresh();
-        setMessage(`${moved} application${moved === 1 ? "" : "s"} moved to Followed up.`);
+        setMessage(
+          `${moved} application${moved === 1 ? "" : "s"} moved to Followed up.`,
+        );
       }
     } catch {
       // Background check: stay quiet on errors.
     }
   }, [refresh]);
   useEffect(() => {
-    const onVisible = () => document.visibilityState === "visible" && checkSent();
+    const onVisible = () =>
+      document.visibilityState === "visible" && checkSent();
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -282,7 +305,12 @@ export default function Dashboard() {
     });
 
   const deleteAccount = async () => {
-    if (!window.confirm("Delete your JobPilot account? This removes all your applications, emails, events and your resume, and disconnects Gmail.")) return;
+    if (
+      !window.confirm(
+        "Delete your JobPilot account? This removes all your applications, emails, events and your resume, and disconnects Gmail.",
+      )
+    )
+      return;
     if (!window.confirm("Are you sure? This can't be undone.")) return;
     try {
       await api.deleteAccount();
@@ -302,7 +330,10 @@ export default function Dashboard() {
   }
 
   const dueCount = apps.filter(
-    (a) => a.followup_due_at && new Date(a.followup_due_at) <= new Date() && (a.followup_status ?? "none") === "none",
+    (a) =>
+      a.followup_due_at &&
+      new Date(a.followup_due_at) <= new Date() &&
+      (a.followup_status ?? "none") === "none",
   ).length;
 
   return (
@@ -310,8 +341,12 @@ export default function Dashboard() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Logo size={22} />
-          <h1 className="text-2xl font-bold">Hey{user.name ? `, ${user.name.split(" ")[0]}` : ""} 👋</h1>
-          <p className="text-sm text-slate-500">{user.email}</p>
+          <h1 className="text-2xl font-bold">
+            Hey{user.name ? `, ${user.name.split(" ")[0]}` : ""} 👋
+          </h1>
+          <p className="text-sm text-slate-500">
+            {user.is_demo ? "Demo account with sample data" : user.email}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -326,7 +361,9 @@ export default function Dashboard() {
             disabled={running}
             className="rounded-lg border border-indigo-200 bg-white px-4 py-2 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
           >
-            {running ? "Following up…" : `Run follow-ups${dueCount ? ` (${dueCount})` : ""}`}
+            {running
+              ? "Following up…"
+              : `Run follow-ups${dueCount ? ` (${dueCount})` : ""}`}
           </button>
           <button
             onClick={() => setShowSettings(!showSettings)}
@@ -335,17 +372,39 @@ export default function Dashboard() {
             Settings
           </button>
           <ThemeToggle />
-          <button onClick={logout} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
-            Log out
+          <button
+            onClick={logout}
+            className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100"
+          >
+            {user.is_demo ? "Exit demo" : "Log out"}
           </button>
         </div>
       </header>
 
+      {user.is_demo && (
+        <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 sm:flex-row sm:items-center">
+          <p className="flex-1 text-sm text-indigo-900">
+            <strong>You&apos;re exploring a demo.</strong> Everything here is
+            made-up sample data, so drag cards around, open applications and
+            change settings as much as you like. Syncing, reply drafts and
+            follow-ups need a real Gmail account, so they&apos;re switched off.
+            This demo account is deleted after a day.
+          </p>
+          <a
+            href="https://github.com/Clixbait/JobPilot"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-indigo-500"
+          >
+            See the code
+          </a>
+        </div>
+      )}
+
       {needsReconnect && (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center">
           <p className="flex-1 text-sm text-amber-900">
-            <strong>Your Gmail connection has expired.</strong> While JobPilot is in Google&apos;s testing mode, Google
-            signs everyone out after 7 days. Reconnect to keep syncing and following up.
+            <strong>Your Gmail connection has expired.</strong> While JobPilot
+            is in Google&apos;s testing mode, Google signs everyone out after 7
+            days. Reconnect to keep syncing and following up.
           </p>
           <a
             href={api.loginUrl}
@@ -356,10 +415,24 @@ export default function Dashboard() {
         </div>
       )}
 
-      {message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
-      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {message && (
+        <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
+      )}
 
-      {showSettings && <SettingsPanel settings={settings} onSave={saveSettings} onUpload={uploadResume} onRecheck={recheckSkipped} onDeleteAccount={deleteAccount} />}
+      {showSettings && (
+        <SettingsPanel
+          settings={settings}
+          onSave={saveSettings}
+          onUpload={uploadResume}
+          onRecheck={recheckSkipped}
+          onDeleteAccount={deleteAccount}
+        />
+      )}
 
       <StatsBar stats={stats} />
 
@@ -367,7 +440,10 @@ export default function Dashboard() {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Application tracker</h2>
           {!showAdd && (
-            <button onClick={() => setShowAdd(true)} className="text-sm font-medium text-indigo-600 hover:underline">
+            <button
+              onClick={() => setShowAdd(true)}
+              className="text-sm font-medium text-indigo-600 hover:underline"
+            >
               + Add application
             </button>
           )}

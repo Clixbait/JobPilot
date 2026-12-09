@@ -11,3 +11,10 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Not signed in")
     return user
+
+
+def real_user(user: User = Depends(current_user)) -> User:
+    """For actions that need a real Gmail account (sync, drafts, follow-ups, uploads)."""
+    if user.is_demo:
+        raise HTTPException(status_code=403, detail="demo")
+    return user
