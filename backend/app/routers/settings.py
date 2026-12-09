@@ -34,7 +34,7 @@ def _out(user: User, db: Session) -> SettingsOut:
         followup_days=followup_days(user),
         followup_auto_send=bool(user.followup_auto_send),
         about_me=user.about_me,
-        has_resume=load_resume(user.id) is not None,
+        has_resume=load_resume(db, user.id) is not None,
         resume_filename=user.resume_filename,
         contact_lookup_enabled=bool(s.hunter_api_key),
         scheduler_enabled=s.scheduler_enabled,
@@ -78,7 +78,7 @@ async def upload_resume(
 ):
     data = await file.read(MAX_RESUME_BYTES + 1)
     try:
-        text = save_resume(user.id, data)
+        text = save_resume(db, user.id, data, file.filename or "resume.pdf")
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     user.resume_text = text

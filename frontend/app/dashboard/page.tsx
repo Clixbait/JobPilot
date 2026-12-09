@@ -33,6 +33,7 @@ export default function Dashboard() {
   const [upcoming, setUpcoming] = useState<AgendaItem[]>([]);
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [openAppId, setOpenAppId] = useState<number | null>(null);
+  const [needsReconnect, setNeedsReconnect] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -44,6 +45,10 @@ export default function Dashboard() {
     (e: unknown) => {
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/");
+        return;
+      }
+      if (e instanceof ApiError && e.status === 409 && e.message === "gmail_reconnect") {
+        setNeedsReconnect(true);
         return;
       }
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -86,6 +91,7 @@ export default function Dashboard() {
       .me()
       .then(async (u) => {
         setUser(u);
+        setNeedsReconnect(u.gmail_needs_reconnect);
         const s = await api.settings();
         setSettings(s);
         if (!s.name || !s.has_resume) setShowSettings(true);
@@ -274,6 +280,17 @@ export default function Dashboard() {
       );
     });
 
+  const deleteAccount = async () => {
+    if (!window.confirm("Delete your JobPilot account? This removes all your applications, emails, events and your resume, and disconnects Gmail.")) return;
+    if (!window.confirm("Are you sure? This can't be undone.")) return;
+    try {
+      await api.deleteAccount();
+      router.replace("/?deleted=1");
+    } catch (err) {
+      handleError(err);
+    }
+  };
+
   const logout = async () => {
     await api.logout().catch(() => undefined);
     router.replace("/");
@@ -323,10 +340,25 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {needsReconnect && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center">
+          <p className="flex-1 text-sm text-amber-900">
+            <strong>Your Gmail connection has expired.</strong> While JobPilot is in Google&apos;s testing mode, Google
+            signs everyone out after 7 days. Reconnect to keep syncing and following up.
+          </p>
+          <a
+            href={api.loginUrl}
+            className="rounded-lg bg-amber-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-amber-500"
+          >
+            Reconnect Gmail
+          </a>
+        </div>
+      )}
+
       {message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      {showSettings && <SettingsPanel settings={settings} onSave={saveSettings} onUpload={uploadResume} onRecheck={recheckSkipped} />}
+      {showSettings && <SettingsPanel settings={settings} onSave={saveSettings} onUpload={uploadResume} onRecheck={recheckSkipped} onDeleteAccount={deleteAccount} />}
 
       <StatsBar stats={stats} />
 

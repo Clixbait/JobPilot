@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr, parsedate_to_datetime
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -21,6 +22,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import User
 from app.security import get_cipher
+
+class GmailReconnectRequired(Exception):
+    """Google no longer accepts our stored token; the user must sign in again."""
+
 
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -43,6 +48,8 @@ class FetchedEmail:
 
 def credentials_for(user: User, db: Session) -> Credentials:
     """Build Google credentials from the user's encrypted tokens, refreshing if needed."""
+    if user.gmail_needs_reconnect:
+        raise GmailReconnectRequired()
     settings = get_settings()
     cipher = get_cipher()
     creds = Credentials(
@@ -57,7 +64,14 @@ def credentials_for(user: User, db: Session) -> Credentials:
         # google-auth compares against a naive UTC datetime
         creds.expiry = user.token_expiry.astimezone(timezone.utc).replace(tzinfo=None)
     if not creds.valid and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except RefreshError as exc:
+            # invalid_grant: revoked, password changed, or the 7-day limit for
+            # apps in Google's testing mode. Only the user can fix it.
+            user.gmail_needs_reconnect = True
+            db.commit()
+            raise GmailReconnectRequired() from exc
         user.encrypted_access_token = cipher.encrypt(creds.token)
         user.token_expiry = creds.expiry.replace(tzinfo=timezone.utc) if creds.expiry else None
         db.commit()

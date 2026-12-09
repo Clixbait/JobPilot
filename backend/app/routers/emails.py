@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import jobs
 from app.db import get_db
 from app.deps import current_user
 from app.models import Email, User
@@ -15,17 +16,18 @@ from app.services.sync import sync_user
 router = APIRouter(prefix="/emails", tags=["emails"])
 
 
-@router.post("/sync", response_model=SyncResult)
-def sync(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    try:
-        stats = sync_user(db, user)
-    except LLMError as exc:
-        # Stop cleanly; emails classified so far are already saved, the rest
-        # get picked up on the next sync.
-        raise HTTPException(502, f"AI classification failed: {exc}") from exc
+def _sync_job(db: Session, user: User) -> dict:
+    stats = sync_user(db, user)  # emails processed before an AI error are kept
     # Also notice follow-up drafts the user has sent from Gmail since last time.
     reconcile_drafts(db, user, gmail.credentials_for(user, db))
-    return SyncResult(**stats.__dict__)
+    return SyncResult(**stats.__dict__).model_dump()
+
+
+@router.post("/sync", status_code=202)
+def sync(user: User = Depends(current_user)):
+    """Start a sync in the background; poll GET /jobs/sync for the result."""
+    job = jobs.start(user.id, "sync", _sync_job)
+    return {"job": "sync", "status": job.status}
 
 
 @router.get("", response_model=list[EmailOut])

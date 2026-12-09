@@ -139,7 +139,7 @@ def make_deps(fake, *, lookup=None, resume=b"%PDF-fake-resume"):
         lookup=lookup or (lambda company: None),
         create_draft=fake.create_draft,
         send_draft=fake.send_draft,
-        load_resume=lambda uid: resume,
+        load_resume=lambda db, uid: resume,
     )
 
 

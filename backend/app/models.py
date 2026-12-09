@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Float, false as sa_false, true as sa_true, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Float, LargeBinary, false as sa_false, true as sa_true, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, UTCDateTime
@@ -33,6 +33,9 @@ class User(Base):
     followup_off_sources: Mapped[str | None] = mapped_column(String(200))
     # Skip obviously non-job emails without asking the AI (saves tokens).
     prefilter_enabled: Mapped[bool] = mapped_column(default=True, server_default=sa_true())
+    # Set when Google rejects our refresh token (e.g. the 7-day limit for apps in
+    # testing mode); the dashboard asks the user to reconnect.
+    gmail_needs_reconnect: Mapped[bool] = mapped_column(default=False, server_default=sa_false())
 
     emails: Mapped[list["Email"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     applications: Mapped[list["Application"]] = relationship(
@@ -149,3 +152,15 @@ class LLMUsage(Base):
     model: Mapped[str] = mapped_column(String(100))
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Resume(Base):
+    """The user's resume PDF. Kept in the database because hosting platforms
+    wipe local files on every deploy (and the database is backed up)."""
+
+    __tablename__ = "resumes"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(300))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    uploaded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

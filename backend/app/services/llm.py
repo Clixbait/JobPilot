@@ -17,6 +17,9 @@ def complete(
 ) -> str:
     settings = get_settings()
     provider = settings.llm_provider.lower()
+    from app.services import usage as usage_log
+
+    usage_log.check_daily_limit()
 
     if provider == "anthropic":
         if not settings.anthropic_api_key:

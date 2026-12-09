@@ -154,6 +154,15 @@ alembic check               # confirms models and migrations agree
 ```
 Databases created before migrations existed are detected on first start, brought up to the baseline without touching any data, and marked as migrated. On SQLite, migrations use Alembic's batch mode (SQLite can't alter most columns in place); on PostgreSQL they run as normal `ALTER TABLE`s.
 
+## Deploying
+Production runs on **Vercel** (frontend), **Railway** (FastAPI in Docker) and **Neon** (PostgreSQL). Step-by-step guide: [DEPLOY.md](DEPLOY.md).
+
+- **Same-origin API**: Next.js proxies `/api/*` to the backend, so the session cookie is first-party (no third-party cookie issues on Safari/iOS) and there's no CORS to manage.
+- **Invite list**: `ALLOWED_EMAILS` limits who can sign in; anyone else gets a friendly "not invited" page.
+- **Background jobs**: sync, follow-ups and date rescans run in a worker thread and return `202`, and the dashboard polls for the result, so slow Gmail/AI calls never hit proxy timeouts.
+- **Expired Google access** (7 days in Google's testing mode) shows a one-click *Reconnect Gmail* banner instead of failing silently.
+- **Per-user AI cap** (`AI_DAILY_CALL_LIMIT`), resumes stored in the database (no disk needed), account deletion that also revokes Google access, and privacy / terms pages.
+
 ## Tests
 ```bash
 cd backend && source .venv/bin/activate && pytest -q
@@ -165,5 +174,5 @@ Covers database migrations (fresh install, adopting old databases without data l
 - [x] Automatic follow-ups with resume + cover letter
 - [ ] Cover letter / outreach generator from a job ad + resume
 - [x] Alembic migrations
-- [ ] Deploy (Vercel + Render/Railway) with HTTPS
+- [x] Deploy (Vercel + Railway + Neon) with HTTPS
 - [ ] Outlook / Microsoft Graph support

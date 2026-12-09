@@ -8,11 +8,13 @@ export default function SettingsPanel({
   onSave,
   onUpload,
   onRecheck,
+  onDeleteAccount,
 }: {
   settings: Settings;
   onSave: (patch: Patch) => Promise<void>;
   onUpload: (file: File) => Promise<void>;
   onRecheck: () => Promise<void>;
+  onDeleteAccount: () => void;
 }) {
   const [name, setName] = useState(settings.name ?? "");
   const [days, setDays] = useState(settings.followup_days);
@@ -167,6 +169,9 @@ export default function SettingsPanel({
           {busy ? "Saving…" : "Save settings"}
         </button>
         {saved && <span className="text-sm text-emerald-700">Saved</span>}
+        <button onClick={onDeleteAccount} className="ml-auto text-sm text-slate-400 hover:text-rose-600">
+          Delete account
+        </button>
       </div>
     </section>
   );

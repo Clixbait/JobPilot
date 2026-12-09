@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import jobs
 from app.db import get_db
 from app.deps import current_user
 from app.models import Application, User
@@ -151,16 +152,21 @@ def follow_up_now(app_id: int, user: User = Depends(current_user), db: Session =
     return _out(app, user)
 
 
-@router.post("/follow-ups/run", response_model=FollowupRunOut)
-def run_due_followups(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Process every application that's currently due (the scheduler also does this)."""
+def _followups_job(db: Session, user: User) -> dict:
     creds = gmail.credentials_for(user, db)
     reconcile_drafts(db, user, creds)
     r = run_followups(db, user, creds)
     return FollowupRunOut(
         due=r.due, drafted=r.drafted, sent=r.sent, needs_contact=r.needs_contact, failed=r.failed,
         details=r.details,
-    )
+    ).model_dump()
+
+
+@router.post("/follow-ups/run", status_code=202)
+def run_due_followups(user: User = Depends(current_user)):
+    """Process every due application in the background; poll GET /jobs/followups."""
+    job = jobs.start(user.id, "followups", _followups_job)
+    return {"job": "followups", "status": job.status}
 
 
 @router.post("/follow-ups/check")

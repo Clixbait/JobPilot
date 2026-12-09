@@ -37,7 +37,14 @@ function Landing() {
 
       {params.get("error") && (
         <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          Google sign-in was cancelled. Try again when you&apos;re ready.
+          {params.get("error") === "not_invited"
+            ? "JobPilot is invite-only for now, and that Google account isn't on the list. Ask Chris for an invite."
+            : "Google sign-in was cancelled. Try again when you're ready."}
+        </p>
+      )}
+      {params.get("deleted") && (
+        <p className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
+          Your account and all its data have been deleted, and Gmail access has been revoked.
         </p>
       )}
 
@@ -50,7 +57,16 @@ function Landing() {
         >
           {checking ? "Checking session…" : "Connect Gmail"}
         </a>
+        <p className="mt-3 text-xs text-slate-500">
+          Invite-only beta. Google will show an &quot;unverified app&quot; screen; that&apos;s expected while JobPilot is in testing.
+        </p>
       </div>
+
+      <footer className="mt-16 flex gap-4 text-xs text-slate-500">
+        <a href="/privacy" className="hover:text-slate-800">Privacy</a>
+        <a href="/terms" className="hover:text-slate-800">Terms</a>
+        <a href="https://github.com/Clixbait/JobPilot" className="hover:text-slate-800">GitHub</a>
+      </footer>
     </main>
   );
 }

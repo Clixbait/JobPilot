@@ -8,21 +8,22 @@ from pathlib import Path
 
 from fpdf import FPDF
 from pypdf import PdfReader
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.models import Resume
 
 MAX_RESUME_BYTES = 5 * 1024 * 1024
 MAX_RESUME_TEXT = 8000
 
 
-def resume_path(user_id: int) -> Path:
-    path = Path(get_settings().uploads_dir) / str(user_id) / "resume.pdf"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
+def _legacy_path(user_id: int) -> Path:
+    """Where JobPilot <= v0.8 kept resumes on disk."""
+    return Path(get_settings().uploads_dir) / str(user_id) / "resume.pdf"
 
 
-def save_resume(user_id: int, data: bytes) -> str:
-    """Validate and store a resume PDF. Returns the extracted text."""
+def save_resume(db: Session, user_id: int, data: bytes, filename: str = "resume.pdf") -> str:
+    """Validate and store a resume PDF in the database. Returns the extracted text."""
     if len(data) > MAX_RESUME_BYTES:
         raise ValueError("Resume must be under 5 MB")
     if not data.startswith(b"%PDF"):
@@ -30,13 +31,26 @@ def save_resume(user_id: int, data: bytes) -> str:
     text = extract_pdf_text(data)
     if len(text.strip()) < 50:
         raise ValueError("Couldn't read text from that PDF. Export it from Word/Google Docs as PDF and try again.")
-    resume_path(user_id).write_bytes(data)
+    row = db.get(Resume, user_id)
+    if row is None:
+        db.add(Resume(user_id=user_id, filename=filename[:300], data=data))
+    else:
+        row.filename, row.data = filename[:300], data
     return text
 
 
-def load_resume(user_id: int) -> bytes | None:
-    path = resume_path(user_id)
-    return path.read_bytes() if path.exists() else None
+def load_resume(db: Session, user_id: int) -> bytes | None:
+    row = db.get(Resume, user_id)
+    if row is not None:
+        return row.data
+    # One-off import of a resume uploaded before resumes lived in the database.
+    legacy = _legacy_path(user_id)
+    if legacy.exists():
+        data = legacy.read_bytes()
+        db.add(Resume(user_id=user_id, filename="resume.pdf", data=data))
+        db.flush()
+        return data
+    return None
 
 
 def extract_pdf_text(data: bytes) -> str:

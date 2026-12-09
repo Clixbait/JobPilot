@@ -8,6 +8,7 @@ class UserOut(BaseModel):
     id: int
     email: str
     name: str | None
+    gmail_needs_reconnect: bool = False
 
 
 class UserUpdate(BaseModel):

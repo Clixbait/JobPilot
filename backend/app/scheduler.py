@@ -8,7 +8,9 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import User
+from app.jobs import user_lock
 from app.services import gmail
+from app.services.gmail import GmailReconnectRequired
 from app.services.followups import reconcile_drafts, run_followups
 from app.services.llm import LLMError
 from app.services.sync import sync_user
@@ -19,8 +21,14 @@ log = logging.getLogger("jobpilot.scheduler")
 def run_cycle() -> None:
     db = SessionLocal()
     try:
-        users = db.scalars(select(User).where(User.encrypted_refresh_token.is_not(None))).all()
+        users = db.scalars(
+            select(User).where(User.encrypted_refresh_token.is_not(None), User.gmail_needs_reconnect.is_(False))
+        ).all()
         for user in users:
+            lock = user_lock(user.id)
+            if not lock.acquire(blocking=False):
+                log.info("user=%s busy with a manual job, skipping this cycle", user.id)
+                continue
             try:
                 stats = sync_user(db, user)
                 creds = gmail.credentials_for(user, db)
@@ -34,9 +42,13 @@ def run_cycle() -> None:
             except LLMError as exc:
                 db.rollback()
                 log.warning("user=%s AI error, will retry next cycle: %s", user.id, exc)
+            except GmailReconnectRequired:
+                log.info("user=%s needs to reconnect Gmail", user.id)
             except Exception:  # keep the scheduler alive for other users
                 db.rollback()
                 log.exception("user=%s cycle failed", user.id)
+            finally:
+                lock.release()
     finally:
         db.close()
 
@@ -45,14 +57,23 @@ def check_sent_cycle() -> None:
     """Light job: just look for follow-ups the user has sent from Gmail."""
     db = SessionLocal()
     try:
-        for user in db.scalars(select(User).where(User.encrypted_refresh_token.is_not(None))).all():
+        for user in db.scalars(
+            select(User).where(User.encrypted_refresh_token.is_not(None), User.gmail_needs_reconnect.is_(False))
+        ).all():
+            lock = user_lock(user.id)
+            if not lock.acquire(blocking=False):
+                continue
             try:
                 moved = reconcile_drafts(db, user, gmail.credentials_for(user, db))
                 if moved:
                     log.info("user=%s moved %s application(s) to Followed up", user.id, moved)
+            except GmailReconnectRequired:
+                pass
             except Exception:
                 db.rollback()
                 log.exception("user=%s sent-check failed", user.id)
+            finally:
+                lock.release()
     finally:
         db.close()
 

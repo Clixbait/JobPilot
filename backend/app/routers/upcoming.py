@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import jobs
 from app.db import get_db
 from app.deps import current_user
 from app.models import Application, Email, Event, User
@@ -78,9 +79,14 @@ def update_event(event_id: int, body: EventUpdate, user: User = Depends(current_
     return {"ok": True}
 
 
-@router.post("/rescan")
-def rescan(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Look for dates in interview/assessment/offer emails synced before this feature existed."""
+@router.post("/rescan", status_code=202)
+def rescan(user: User = Depends(current_user)):
+    """Look for dates in older interview/assessment/offer emails (background job)."""
+    job = jobs.start(user.id, "rescan", _rescan_job)
+    return {"job": "rescan", "status": job.status}
+
+
+def _rescan_job(db: Session, user: User) -> dict:
     since = datetime.now(timezone.utc) - timedelta(days=45)
     done_ids = select(Event.email_id).where(Event.user_id == user.id, Event.email_id.is_not(None))
     emails = db.scalars(
@@ -103,10 +109,12 @@ def rescan(user: User = Depends(current_user), db: Session = Depends(get_db)):
         fetched = gmail.fetch_message(creds, email.gmail_id)
         try:
             with usage.for_user(user.id):
-                result = classify_email(fetched.sender, fetched.subject, trim_body(fetched.body), received_at=fetched.received_at)
-        except LLMError as exc:
-            db.commit()
-            raise HTTPException(502, f"AI error: {exc}") from exc
+                result = classify_email(
+                    fetched.sender, fetched.subject, trim_body(fetched.body), received_at=fetched.received_at
+                )
+        except LLMError:
+            db.commit()  # keep the dates found so far
+            raise
         if save_email_event(db, email, result.event):
             found += 1
     db.commit()

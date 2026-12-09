@@ -2,16 +2,19 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.routers import applications, auth, emails, insights, upcoming, settings as settings_router
+from app.routers import applications, auth, emails, insights, jobs as jobs_router, upcoming, settings as settings_router
 from app.migrate import run_migrations
 from app.scheduler import start_scheduler
 from app.services import usage  # noqa: F401  (saves AI token usage on commit)
+from app.services.gmail import GmailReconnectRequired
 from app.services.sources import backfill_sources
 
 settings = get_settings()
@@ -60,8 +63,17 @@ app.include_router(applications.router)
 app.include_router(settings_router.router)
 app.include_router(upcoming.router)
 app.include_router(insights.router)
+app.include_router(jobs_router.router)
+
+
+@app.exception_handler(GmailReconnectRequired)
+async def _gmail_reconnect(_: Request, __: GmailReconnectRequired):
+    return JSONResponse({"detail": "gmail_reconnect"}, status_code=409)
 
 
 @app.get("/health")
 def health():
+    """Used by Railway's health check: the app is up and the database answers."""
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
     return {"status": "ok"}

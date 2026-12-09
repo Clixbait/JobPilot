@@ -3,13 +3,14 @@ from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from google_auth_oauthlib.flow import Flow
-from sqlalchemy import select
+import httpx
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models import User
+from app.models import Application, Email, Event, LLMUsage, Resume, User
 from app.schemas import UserOut, UserUpdate
 from app.security import get_cipher
 from app.services.gmail import SCOPES, get_profile_email
@@ -60,10 +61,15 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
 
     flow = _flow(state=state)
     flow.code_verifier = verifier
-    flow.fetch_token(authorization_response=str(request.url))
+    # Rebuild the callback URL from config: behind a proxy (Vercel -> Railway)
+    # request.url has the internal host and http scheme, which oauthlib rejects.
+    flow.fetch_token(authorization_response=f"{settings.google_redirect_uri}?{request.url.query}")
     creds = flow.credentials
 
     email = get_profile_email(creds)
+    allowed = settings.allowed_email_set
+    if allowed and email.lower() not in allowed:
+        return RedirectResponse(f"{settings.frontend_url}/?error=not_invited")
     cipher = get_cipher()
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
@@ -74,6 +80,7 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
     if creds.refresh_token:  # Google only returns this on first consent / prompt=consent
         user.encrypted_refresh_token = cipher.encrypt(creds.refresh_token)
     user.token_expiry = creds.expiry.replace(tzinfo=timezone.utc) if creds.expiry else None
+    user.gmail_needs_reconnect = False
     db.commit()
 
     request.session.clear()
@@ -91,6 +98,28 @@ def update_me(body: UserUpdate, user: User = Depends(current_user), db: Session 
     user.name = body.name.strip()
     db.commit()
     return user
+
+
+@router.delete("/me")
+def delete_account(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Delete the account and everything stored for it, and revoke Gmail access."""
+    token = None
+    try:
+        token = get_cipher().decrypt(user.encrypted_refresh_token or user.encrypted_access_token)
+    except RuntimeError:
+        pass
+    if token:
+        try:  # best effort: the data is deleted either way
+            httpx.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
+        except httpx.HTTPError:
+            pass
+    # Explicit deletes: SQLite doesn't enforce ON DELETE CASCADE by default.
+    for model in (Event, LLMUsage, Resume, Email, Application):
+        db.execute(delete(model).where(model.user_id == user.id))
+    db.delete(user)
+    db.commit()
+    request.session.clear()
+    return {"ok": True}
 
 
 @router.post("/logout")

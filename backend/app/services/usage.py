@@ -7,7 +7,7 @@ session next commits, so no extra transaction (or SQLite lock) is needed.
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
@@ -27,6 +27,27 @@ def for_user(user_id: int | None):
         yield
     finally:
         _user.reset(token)
+
+
+def check_daily_limit() -> None:
+    """Raise LLMError when the current user has hit their daily AI call limit."""
+    from app.config import get_settings
+    from app.db import SessionLocal
+    from app.services.llm import LLMError
+
+    limit = get_settings().ai_daily_call_limit
+    user_id = _user.get()
+    if not limit or user_id is None:
+        return
+    since = datetime.now(timezone.utc) - timedelta(days=1)
+    with SessionLocal() as db:
+        used = db.scalar(
+            select(func.count(LLMUsage.id)).where(LLMUsage.user_id == user_id, LLMUsage.created_at >= since)
+        ) or 0
+    with _lock:
+        used += sum(1 for r in _pending if r.user_id == user_id)
+    if used >= limit:
+        raise LLMError(f"Daily AI limit reached ({limit} calls in 24 hours). It frees up gradually over the next day.")
 
 
 def record(*, purpose: str, model: str, input_tokens: int, output_tokens: int) -> None:

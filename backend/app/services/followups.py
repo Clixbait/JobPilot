@@ -222,7 +222,7 @@ def _follow_up(db, user, app, creds, *, deps, now) -> str:
     try:
         body = write_followup(app, user, cold=not in_thread, complete=deps.complete)
         if not in_thread:
-            resume = deps.load_resume(user.id)
+            resume = deps.load_resume(db, user.id)
             if not resume:
                 app.followup_status = "failed"
                 app.followup_note = "Upload your resume in Settings so it can be attached."
