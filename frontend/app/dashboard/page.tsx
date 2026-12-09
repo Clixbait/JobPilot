@@ -9,6 +9,7 @@ import Insights from "@/components/Insights";
 import ThemeToggle from "@/components/ThemeToggle";
 import Tracker from "@/components/Tracker";
 import Upcoming from "@/components/Upcoming";
+import Logo from "@/components/Logo";
 import {
   api,
   ApiError,
@@ -308,7 +309,7 @@ export default function Dashboard() {
     <main className="mx-auto max-w-screen-2xl space-y-8 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold tracking-wide text-indigo-600">JOBPILOT</p>
+          <Logo size={22} />
           <h1 className="text-2xl font-bold">Hey{user.name ? `, ${user.name.split(" ")[0]}` : ""} 👋</h1>
           <p className="text-sm text-slate-500">{user.email}</p>
         </div>

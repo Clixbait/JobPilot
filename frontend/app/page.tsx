@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { api } from "@/lib/api";
+import Logo from "@/components/Logo";
 
 function Landing() {
   const router = useRouter();
@@ -19,7 +20,7 @@ function Landing() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6">
-      <p className="text-sm font-semibold tracking-wide text-indigo-600">JOBPILOT</p>
+      <Logo size={28} />
       <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
         Your job search inbox, on autopilot.
       </h1>
