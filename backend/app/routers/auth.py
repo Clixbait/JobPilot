@@ -1,3 +1,4 @@
+import logging
 from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user
+from app.hardening import client_ip
 from app.models import User
 from app.schemas import UserOut, UserUpdate
 from app.security import get_cipher
@@ -18,6 +20,7 @@ from app.services.accounts import delete_user_data
 from app.services.gmail import SCOPES, get_profile_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+audit = logging.getLogger("jobpilot.audit")
 
 
 def _flow(state: str | None = None) -> Flow:
@@ -57,6 +60,7 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
     state = request.session.pop("oauth_state", None)
     verifier = request.session.pop("code_verifier", None)
     if not state or request.query_params.get("state") != state:
+        audit.warning("login_bad_state ip=%s", client_ip(request.scope))
         raise HTTPException(400, "Invalid OAuth state")
     if "error" in request.query_params:
         return RedirectResponse(f"{settings.frontend_url}/?error=access_denied")
@@ -71,6 +75,7 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
     email = get_profile_email(creds)
     allowed = settings.allowed_email_set
     if allowed and email.lower() not in allowed:
+        audit.warning("login_not_invited ip=%s", client_ip(request.scope))
         return RedirectResponse(f"{settings.frontend_url}/?error=not_invited")
     cipher = get_cipher()
     user = db.scalar(select(User).where(User.email == email))
@@ -85,8 +90,9 @@ def google_callback(request: Request, db: Session = Depends(get_db)):
     user.gmail_needs_reconnect = False
     db.commit()
 
-    request.session.clear()
+    request.session.clear()  # new session on sign-in (no session fixation)
     request.session["user_id"] = user.id
+    audit.info("login_ok user=%s ip=%s", user.id, client_ip(request.scope))
     return RedirectResponse(f"{settings.frontend_url}/dashboard")
 
 
@@ -99,6 +105,7 @@ def start_demo(request: Request, db: Session = Depends(get_db)):
     user = demo.create_demo_user(db)
     request.session.clear()
     request.session["user_id"] = user.id
+    audit.info("demo_started user=%s ip=%s", user.id, client_ip(request.scope))
     return {"ok": True}
 
 
@@ -129,8 +136,10 @@ def delete_account(request: Request, user: User = Depends(current_user), db: Ses
             httpx.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
         except httpx.HTTPError:
             pass
+    uid = user.id
     delete_user_data(db, user)
     db.commit()
+    audit.info("account_deleted user=%s ip=%s", uid, client_ip(request.scope))
     request.session.clear()
     return {"ok": True}
 

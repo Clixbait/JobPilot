@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     demo_enabled: bool = True
     demo_ttl_hours: int = 24  # demo accounts are deleted after this long
     demo_max_accounts: int = 200  # oldest are deleted beyond this
+    # Per-IP request limits (in memory; fine for a single backend instance).
+    rate_limit_enabled: bool = True
 
     @field_validator("database_url")
     @classmethod
@@ -65,6 +67,28 @@ class Settings(BaseSettings):
     @property
     def allowed_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.allowed_emails.split(",") if e.strip()}
+
+    @property
+    def is_production(self) -> bool:
+        return self.backend_url.startswith("https://")
+
+    def check_production_secrets(self) -> None:
+        """Refuse to start in production with missing or weak secrets."""
+        if not self.is_production:
+            return
+        problems = []
+        if len(self.session_secret) < 32 or self.session_secret == "dev-only-secret":
+            problems.append("SESSION_SECRET must be a random value of at least 32 characters")
+        try:
+            from cryptography.fernet import Fernet
+
+            Fernet(self.token_encryption_key.encode())
+        except Exception:
+            problems.append("TOKEN_ENCRYPTION_KEY must be a Fernet key")
+        if not self.frontend_url.startswith("https://"):
+            problems.append("FRONTEND_URL must use https in production")
+        if problems:
+            raise RuntimeError("Insecure production config: " + "; ".join(problems))
 
     @property
     def google_redirect_uri(self) -> str:

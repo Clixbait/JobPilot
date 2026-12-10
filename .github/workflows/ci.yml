@@ -64,6 +64,31 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run build
 
+  security:
+    name: Security scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # scan the whole history for leaked secrets
+      - name: Leaked secrets (gitleaks, full git history)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git . --config .gitleaks.toml --redact --verbose
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python dependencies with known vulnerabilities (pip-audit)
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+      - name: Python code scan (bandit, medium+ severity)
+        run: pip install bandit && bandit -q -r backend/app -ll
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm dependencies with known vulnerabilities
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=moderate
+
   docker:
     name: Backend Docker image builds
     runs-on: ubuntu-latest

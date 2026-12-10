@@ -19,4 +19,4 @@ USER jobpilot
 EXPOSE 8000
 # One process on purpose: the background scheduler must only run once.
 # --proxy-headers: trust Railway's proxy for the real scheme/client IP.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*' --no-server-header"]

@@ -70,19 +70,23 @@ frontend/
 
 ## Security
 
-Email is untrusted input from strangers, and the app holds access to a mailbox, so security is built into the design:
+Email is untrusted input from strangers, and the app holds access to a mailbox, so security is built into the design. Full threat model: [SECURITY.md](SECURITY.md).
 
 | Risk | Mitigation |
 |---|---|
-| Token theft from the DB | OAuth access/refresh tokens encrypted at rest with Fernet (AES + HMAC) |
-| Over-privileged access | Only `gmail.readonly` + `gmail.compose` requested; the app only creates drafts and never calls send |
-| OAuth CSRF / code interception | `state` checked against signed session; PKCE code verifier |
-| Prompt injection in emails | Email wrapped in randomised boundary tags; model told content is data; heuristic detector flags suspicious emails in the UI; LLM has no tools |
+| Token theft from the DB | OAuth access/refresh tokens encrypted at rest with Fernet (AES + HMAC); revoked with Google when an account is deleted |
+| Over-privileged access | Only `gmail.readonly` + `gmail.compose`; follow-ups are Gmail drafts unless the user opts in to auto-send |
+| OAuth CSRF / code interception | `state` checked against the signed session; PKCE code verifier; fresh session on every sign-in |
+| Cross-site request forgery | `SameSite=Lax`, `__Host-` session cookie, plus an Origin check that refuses writes from other sites |
+| Clickjacking, XSS, sniffing | Strict Content Security Policy, `frame-ancestors 'none'`, `nosniff`, HSTS; React escapes all email content |
+| Abuse and brute force | Per-IP rate limits (tighter on sign-in and demo creation), request size limits, a per-user daily AI cap, and an invite list |
+| Prompt injection in emails | Email wrapped in randomised boundary tags; model told content is data; heuristic detector flags suspicious emails; the LLM has no tools |
 | Malicious model output | Classifier output validated against a strict schema (unknown → `not_job`, fail closed); links stripped from generated replies |
-| Hallucinated or wrong recipients | The LLM never chooses an email address. Recipients come only from the company's own emails, the user, or Hunter.io's verified role-based addresses; no-reply and ATS addresses are filtered out |
-| Spamming companies | One follow-up per application, max 10 per run, only for applications still at "Applied"; drafts by default, auto-send is opt-in with a confirmation |
-| Malicious uploads | Resume must be a real PDF (magic bytes checked), under 5 MB, stored outside the web root |
-| Data minimisation | Full email bodies aren't stored, only a short snippet; bodies are re-fetched when drafting |
+| Hallucinated or wrong recipients | The LLM never chooses an address. Recipients come from the company's own emails, the user, or Hunter.io's role-based addresses |
+| Malicious uploads | Resume must be a real, unencrypted PDF under 5 MB and 10 pages; parser errors are contained |
+| Misconfiguration | The backend refuses to start in production with weak or missing secrets; API docs are hidden in production |
+| Vulnerable dependencies & leaked secrets | CI runs pip-audit, npm audit, Bandit and gitleaks (full history) on every push; Dependabot opens weekly update PRs |
+| Data minimisation | Full email bodies aren't stored, only a short snippet; demo accounts never touch Gmail or the AI and are deleted after 24h |
 
 ## Running locally (Windows + WSL)
 

@@ -1,0 +1,8 @@
+# Secret scanning config (used by CI). Default rules, minus the example config
+# files, which only hold placeholders.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example env files with placeholder values"
+paths = ['''(^|/)\.env(\.production)?\.example$''', '''(^|/)\.env\.local\.example$''']

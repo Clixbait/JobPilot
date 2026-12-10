@@ -53,9 +53,23 @@ def load_resume(db: Session, user_id: int) -> bytes | None:
     return None
 
 
+MAX_RESUME_PAGES = 10
+
+
 def extract_pdf_text(data: bytes) -> str:
-    reader = PdfReader(io.BytesIO(data))
-    text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    """Text from a PDF. Untrusted input: malformed or huge files are rejected
+    with a ValueError rather than crashing or tying up the server."""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            raise ValueError("That PDF is password-protected. Export an unprotected copy and try again.")
+        if len(reader.pages) > MAX_RESUME_PAGES:
+            raise ValueError(f"Resume must be {MAX_RESUME_PAGES} pages or fewer")
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    except ValueError:
+        raise
+    except Exception as exc:  # pypdf raises many types on broken files
+        raise ValueError("Couldn't read that PDF. Export it again from Word/Google Docs and retry.") from exc
     return re.sub(r"[ \t]+", " ", text).strip()[:MAX_RESUME_TEXT]
 
 
