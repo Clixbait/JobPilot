@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.routers import applications, auth, emails, insights, jobs as jobs_router, upcoming, settings as settings_router
+from app.routers import applications, auth, emails, insights, jobs as jobs_router, upcoming, settings as settings_router, extension
 from app.hardening import BodyLimit, OriginCheck, RateLimit, SecurityHeaders
 from app.migrate import run_migrations
 from app.scheduler import start_scheduler
@@ -64,7 +64,8 @@ app.add_middleware(
     session_cookie="__Host-jp_session" if settings.is_production else "jp_session",
 )
 # Added last = runs first. Order (outer -> inner): headers, rate limit, size limit, origin check.
-app.add_middleware(OriginCheck, allowed=[settings.frontend_url, settings.backend_url])
+# /extension/* uses bearer tokens only (never the cookie), so it can't be forged cross-site.
+app.add_middleware(OriginCheck, allowed=[settings.frontend_url, settings.backend_url], exempt_prefixes=("/extension/",))
 app.add_middleware(BodyLimit, default=1_000_000, overrides={"/settings/resume": 6_000_000})
 app.add_middleware(
     RateLimit,
@@ -77,6 +78,7 @@ app.add_middleware(
         ("POST", "/emails/", 30, 600),  # sync + AI reply drafts
         ("POST", "/follow-ups/run", 20, 600),
         ("POST", "/applications/", 60, 600),
+        ("POST", "/extension/", 120, 600),
     ],
 )
 app.add_middleware(SecurityHeaders, hsts=settings.is_production)
@@ -88,6 +90,7 @@ app.include_router(settings_router.router)
 app.include_router(upcoming.router)
 app.include_router(insights.router)
 app.include_router(jobs_router.router)
+app.include_router(extension.router)
 
 
 @app.exception_handler(GmailReconnectRequired)

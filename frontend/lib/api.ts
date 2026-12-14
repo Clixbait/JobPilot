@@ -32,6 +32,14 @@ export type Email = {
   gmail_draft_id: string | null;
 };
 
+export type ApiToken = {
+  id: number;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+};
+
 export type Application = {
   id: number;
   company: string;
@@ -43,6 +51,8 @@ export type Application = {
   contact_email: string | null;
   contact_source: string | null;
   job_description: string | null;
+  job_url: string | null;
+  location: string | null;
   followup_status: string | null;
   followup_count: number | null;
   followed_up_at: string | null;
@@ -224,6 +234,13 @@ export const api = {
   deleteAccount: () => request<{ ok: boolean }>("/auth/me", { method: "DELETE" }),
   insights: () => request<Insights>("/insights"),
   recheckSkipped: () => request<{ removed: number }>("/settings/recheck-skipped", { method: "POST" }),
+  listTokens: () => request<ApiToken[]>("/settings/extension-tokens"),
+  createToken: (name: string) =>
+    request<ApiToken & { token: string }>("/settings/extension-tokens", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  revokeToken: (id: number) => request<void>(`/settings/extension-tokens/${id}`, { method: "DELETE" }),
   settings: () => request<Settings>("/settings"),
   updateSettings: (patch: SettingsPatch) =>
     request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(patch) }),

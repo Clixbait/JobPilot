@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save to JobPilot</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="popup">
+    <header class="bar">
+      <img src="icons/32.png" alt="" width="22" height="22" />
+      <span class="brand">JOBPILOT</span>
+      <a id="openApp" class="link" href="#" target="_blank" rel="noopener">Open board ↗</a>
+    </header>
+
+    <!-- not connected yet -->
+    <section id="setup" class="panel" hidden>
+      <h1>Connect your account</h1>
+      <p class="muted">Create a token in JobPilot (Settings → Browser extension) and paste it into the extension's settings.</p>
+      <button id="openOptions" class="btn primary">Open extension settings</button>
+    </section>
+
+    <!-- can't read this tab -->
+    <section id="unsupported" class="panel" hidden>
+      <h1>Open a job ad first</h1>
+      <p class="muted">Go to a job on Seek, LinkedIn, Indeed or a careers site, then click the JobPilot button again.</p>
+    </section>
+
+    <!-- the form -->
+    <form id="form" class="panel" hidden autocomplete="off">
+      <div id="existing" class="notice" hidden></div>
+
+      <label>Company <input id="company" required maxlength="200" /></label>
+      <label>Role <input id="role" required maxlength="200" /></label>
+      <div class="row">
+        <label>Location <input id="location" maxlength="200" /></label>
+        <label>Source
+          <select id="source">
+            <option value="seek">Seek</option>
+            <option value="linkedin">LinkedIn</option>
+            <option value="indeed">Indeed</option>
+            <option value="gradconnection">GradConnection</option>
+            <option value="prosple">Prosple</option>
+            <option value="company">Company site</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset class="segmented" id="statusGroup">
+        <legend>Status</legend>
+        <label><input type="radio" name="status" value="applied" checked /> <span>Applied</span></label>
+        <label><input type="radio" name="status" value="lead" /> <span>Save for later</span></label>
+      </fieldset>
+
+      <p id="descInfo" class="muted small"></p>
+
+      <button id="save" class="btn primary" type="submit">Save to JobPilot</button>
+      <p id="result" class="small" role="status" aria-live="polite"></p>
+    </form>
+
+    <p id="error" class="error small" role="alert" hidden></p>
+
+    <script src="common.js"></script>
+    <script src="extract.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

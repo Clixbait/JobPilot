@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Settings, SettingsPatch as Patch } from "@/lib/api";
+import ExtensionPanel from "@/components/ExtensionPanel";
 
 export default function SettingsPanel({
   settings,
@@ -159,6 +160,10 @@ export default function SettingsPanel({
       </div>
 
       <AiPanel settings={settings} onSave={onSave} onRecheck={onRecheck} />
+
+      <div className="border-t border-slate-200/80 pt-5 lg:col-span-2">
+        <ExtensionPanel />
+      </div>
 
       <div className="flex items-center gap-3 lg:col-span-2">
         <button

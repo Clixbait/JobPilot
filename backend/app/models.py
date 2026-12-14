@@ -71,6 +71,8 @@ class Application(Base):
     last_message_id: Mapped[str | None] = mapped_column(String(500))
     last_subject: Mapped[str | None] = mapped_column(String(1000))
     job_description: Mapped[str | None] = mapped_column(Text)  # optional, improves cover letters
+    job_url: Mapped[str | None] = mapped_column(String(1000))  # the job ad (saved by the extension)
+    location: Mapped[str | None] = mapped_column(String(200))
 
     # Follow-up state: none | drafted | sent | needs_contact | failed
     followup_status: Mapped[str | None] = mapped_column(String(20), default="none")
@@ -166,3 +168,18 @@ class Resume(Base):
     filename: Mapped[str] = mapped_column(String(300))
     data: Mapped[bytes] = mapped_column(LargeBinary)
     uploaded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ApiToken(Base):
+    """Personal access token for the browser extension. Only a SHA-256 hash is
+    stored; the token itself is shown once, when it's created."""
+
+    __tablename__ = "api_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(String(16))  # first characters, to tell tokens apart
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

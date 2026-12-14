@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>JobPilot extension settings</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <main class="card">
+      <header class="bar">
+        <img src="icons/48.png" alt="" width="32" height="32" />
+        <div>
+          <span class="brand">JOBPILOT</span>
+          <h1>Extension settings</h1>
+        </div>
+      </header>
+
+      <ol class="steps muted">
+        <li>Open JobPilot → <strong>Settings</strong> → <strong>Browser extension</strong> and click <strong>Create token</strong>.</li>
+        <li>Paste the token below and click <strong>Connect</strong>. Chrome will ask to let the extension talk to your JobPilot site.</li>
+      </ol>
+
+      <form id="form" autocomplete="off">
+        <label>JobPilot address <input id="appUrl" type="url" required /></label>
+        <label>Access token <input id="token" type="password" placeholder="jp_…" required spellcheck="false" /></label>
+        <div class="actions">
+          <button class="btn primary" type="submit" id="connect">Connect</button>
+          <button class="btn" type="button" id="disconnect">Disconnect</button>
+        </div>
+        <p id="status" class="small" role="status" aria-live="polite"></p>
+      </form>
+
+      <p class="muted small">
+        The token is stored only in this browser. It can add jobs to your board and look them up, nothing else: it can't
+        read your email or send anything. Revoke it any time in JobPilot Settings.
+      </p>
+    </main>
+    <script src="common.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

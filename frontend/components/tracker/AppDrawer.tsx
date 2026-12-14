@@ -84,6 +84,21 @@ export default function AppDrawer({
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold">{app.company}</h2>
             <p className="text-sm text-slate-500">{app.role}</p>
+            {(app.location || app.job_url) && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+                {app.location && <span>{app.location}</span>}
+                {app.job_url && /^https?:\/\//.test(app.job_url) && (
+                  <a
+                    href={app.job_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-indigo-600 hover:underline"
+                  >
+                    View job ad ↗
+                  </a>
+                )}
+              </p>
+            )}
           </div>
           <button
             ref={closeRef}
@@ -199,7 +214,7 @@ export default function AppDrawer({
             value={jd}
             onChange={(e) => setJd(e.target.value)}
             rows={4}
-            maxLength={5000}
+            maxLength={15000}
             placeholder="Paste the ad here. It makes follow-ups and cover letters much more specific."
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />

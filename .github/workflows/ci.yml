@@ -64,6 +64,26 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run build
 
+  extension:
+    name: Browser extension (page reader in Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest playwright && playwright install --with-deps chromium
+      - run: pytest -q extension/tests
+      - name: Manifest is valid JSON with the expected permissions
+        run: |
+          python - <<'PY'
+          import json
+          m = json.load(open("extension/manifest.json"))
+          assert m["manifest_version"] == 3
+          assert set(m["permissions"]) == {"activeTab", "scripting", "storage"}, m["permissions"]
+          assert "host_permissions" not in m, "host access must stay optional"
+          PY
+
   security:
     name: Security scans
     runs-on: ubuntu-latest

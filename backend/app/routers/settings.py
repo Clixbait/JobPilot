@@ -1,12 +1,14 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import delete
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user, real_user
-from app.models import Email, User
+from app.models import ApiToken, Email, User
 from app.schemas import SettingsOut, SettingsUpdate
+from app.services import tokens
 from app.services.documents import MAX_RESUME_BYTES, load_resume, save_resume
 from app.services.events import local_tz
 from app.services.followups import followup_days, followup_off_sources
@@ -95,3 +97,38 @@ def recheck_skipped(user: User = Depends(real_user), db: Session = Depends(get_d
     ).rowcount
     db.commit()
     return {"removed": removed}
+
+
+# --- Browser extension tokens ---------------------------------------------------------
+
+
+class TokenCreate(BaseModel):
+    name: str = Field(default="Browser extension", max_length=100)
+
+
+def _token_out(t: ApiToken) -> dict:
+    return {"id": t.id, "name": t.name, "prefix": t.prefix, "created_at": t.created_at, "last_used_at": t.last_used_at}
+
+
+@router.get("/extension-tokens")
+def list_tokens(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(ApiToken).where(ApiToken.user_id == user.id).order_by(ApiToken.created_at.desc()))
+    return [_token_out(t) for t in rows]
+
+
+@router.post("/extension-tokens", status_code=201)
+def create_token(body: TokenCreate, user: User = Depends(real_user), db: Session = Depends(get_db)):
+    try:
+        row, token = tokens.create(db, user, body.name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {**_token_out(row), "token": token}  # the only time the token is ever shown
+
+
+@router.delete("/extension-tokens/{token_id}", status_code=204)
+def revoke_token(token_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    row = db.get(ApiToken, token_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "Token not found")
+    db.delete(row)
+    db.commit()

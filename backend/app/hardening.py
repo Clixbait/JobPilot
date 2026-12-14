@@ -78,12 +78,14 @@ class OriginCheck:
     isn't our own site. Requests without Origin/Referer (curl, server-to-server)
     carry no session cookie from a victim's browser, so they're let through."""
 
-    def __init__(self, app: ASGIApp, *, allowed: list[str]) -> None:
+    def __init__(self, app: ASGIApp, *, allowed: list[str], exempt_prefixes: tuple[str, ...] = ()) -> None:
         self.app = app
         self.allowed = {_origin(u) for u in allowed}
+        self.exempt_prefixes = exempt_prefixes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] in UNSAFE_METHODS:
+        if (scope["type"] == "http" and scope["method"] in UNSAFE_METHODS
+                and not scope["path"].startswith(self.exempt_prefixes)):
             headers = dict(scope.get("headers", []))
             source = headers.get(b"origin") or headers.get(b"referer")
             if source and _origin(source.decode("latin-1")) not in self.allowed:

@@ -46,6 +46,8 @@ class ApplicationOut(BaseModel):
     contact_email: str | None = None
     contact_source: str | None = None
     job_description: str | None = None
+    job_url: str | None = None
+    location: str | None = None
     followup_status: str | None = None
     followup_count: int | None = None
     followed_up_at: datetime | None = None
@@ -60,7 +62,7 @@ class ApplicationUpdate(BaseModel):
     status: str | None = None
     source: str | None = None
     contact_email: str | None = Field(default=None, max_length=320)
-    job_description: str | None = Field(default=None, max_length=5000)
+    job_description: str | None = Field(default=None, max_length=15000)
 
 
 class ApplicationCreate(BaseModel):
@@ -69,7 +71,7 @@ class ApplicationCreate(BaseModel):
     applied_on: datetime | None = None
     source: str = "company"
     contact_email: str | None = Field(default=None, max_length=320)
-    job_description: str | None = Field(default=None, max_length=5000)
+    job_description: str | None = Field(default=None, max_length=15000)
 
 
 class SettingsOut(BaseModel):
